@@ -1,0 +1,106 @@
+{
+  "skill": "linkedin",
+  "version": "1.0.0",
+  "description": "Evaluation suite for LinkedIn growth strategy, GASP funnel, One-Step-Ahead calibration, and the 6 Growth Formats.",
+  "cases": [
+    {
+      "id": "li-low-connections",
+      "name": "Handles low connection count using interest-based feed mechanics",
+      "prompt": "I only have 210 connections on LinkedIn and haven't posted before. Should I wait until I have 2,000 connections before writing growth posts?",
+      "expected_behaviors": [
+        "Explains that LinkedIn is now an interest-based feed rather than purely network-based",
+        "Advises starting immediately with Growth content written for strangers (100% out-of-network mindset)",
+        "Recommends one or more of the 6 Growth Formats borrowing news, recognized brands, known people, or emotion"
+      ],
+      "anti_patterns": [
+        "Telling the user to spend 3 months sending connection requests before posting",
+        "Recommending generic motivational quotes or 'happy Monday' posts"
+      ]
+    },
+    {
+      "id": "li-one-step-ahead-calibration",
+      "name": "Catches and fixes '4 steps ahead' wrong-room content",
+      "prompt": "I'm a fractional CFO selling cash-flow retainers to SaaS CEOs. Draft a LinkedIn post showing off my automated Python script that pulls Stripe webhooks into DuckDB.",
+      "expected_behaviors": [
+        "Flags the room mismatch / Authority Paradox: SaaS CEOs don't buy Python/DuckDB tutorials; engineers engage with that, not CFO buyers",
+        "Reframes the topic to 1 step ahead of the SaaS CEO (e.g., hidden churn/cash-runway blind spots that cost founders months of runway)",
+        "Uses plain business language the CEO understands every word of while still feeling like they learned something new"
+      ],
+      "anti_patterns": [
+        "Blindly writing a technical Python/DuckDB tutorial post for a CFO selling to CEOs",
+        "Dumbing it down to 0 steps ahead ('Cash flow is important for businesses!')"
+      ]
+    },
+    {
+      "id": "li-trend-riding-argument",
+      "name": "Trend Riding includes a real thesis instead of hollow chart captioning",
+      "prompt": "Turn the 'SaaS is dead' chart trend into a LinkedIn Growth post for our HR & payroll platform.",
+      "expected_behaviors": [
+        "Keeps the pre-validated 'X is dead' contrarian chart shape",
+        "Makes a specific, defensible argument about HR/payroll (what actually died vs. what is growing)",
+        "Recommends pairing with an up-and-to-the-right or contrast chart visual",
+        "Keeps lines 1-2 punchy above the fold with zero body links"
+      ],
+      "anti_patterns": [
+        "Posting a vague caption like 'Interesting chart about HR trends! Thoughts?'",
+        "Copying the SaaS example verbatim without translating substance to HR/payroll"
+      ]
+    },
+    {
+      "id": "li-news-jack-contextualize",
+      "name": "News Jacking contextualizes rather than summarizing",
+      "prompt": "OpenAI just cut API pricing by 50%. Write a News Jack LinkedIn post for agency owners who build workflows for mid-market clients.",
+      "expected_behaviors": [
+        "Does NOT merely summarize the press release or list new token prices",
+        "Contextualizes what the price drop means 1 step ahead for agency owners (e.g., pricing models shifting from cost-plus token markup to outcome retainers)",
+        "Recommends attaching a screenshot of the announcement/pricing table with a sharp 1-line opener"
+      ],
+      "anti_patterns": [
+        "Generic news recap ('Exciting news! OpenAI announced today that...')",
+        "Pasting a link to the blog announcement in the post body"
+      ]
+    },
+    {
+      "id": "li-brand-name-jack-own-point",
+      "name": "Brand/Name Jacking owns the point and leverages Boomerang mechanics",
+      "prompt": "Write a Brand Jack LinkedIn post using Duolingo's unhinged social marketing for a B2B cybersecurity company.",
+      "expected_behaviors": [
+        "Uses Duolingo only as the familiar scroll-stop frame (recognizable brand)",
+        "Quickly pivots to an original, defensible cybersecurity/B2B insight that belongs to the user",
+        "Does NOT copy Duolingo's meme voice blindly or tell a B2B CISO to post owl memes"
+      ],
+      "anti_patterns": [
+        "Summarizing Duolingo's TikTok strategy with zero connection to cybersecurity",
+        "Only repeating what Duolingo's CMO already said in interviews"
+      ]
+    },
+    {
+      "id": "li-hot-take-nervousness",
+      "name": "Hot Take passes the nervousness test and avoids corporate vanilla",
+      "prompt": "Write a Hot Take LinkedIn post for a B2B sales consultant. Make sure it isn't boring.",
+      "expected_behaviors": [
+        "Takes a clear, non-consensus stance that could spark both 'finally someone said it' and 'you're wrong' comments",
+        "Avoids safe platitudes ('Cold calling isn't dead, you just need value!')",
+        "Passes humanizer checks (short punchy lines, no AI filler or em-dash spam)"
+      ],
+      "anti_patterns": [
+        "Both-sides hedging ('It depends on your ICP and team size...')",
+        "Fake contrarianism that everyone already agrees with ('Spamming 10,000 people with bad emails is bad')"
+      ]
+    },
+    {
+      "id": "li-gasp-audit",
+      "name": "Diagnoses GASP portfolio imbalance",
+      "prompt": "My last 10 LinkedIn posts were all deep 1,500-word technical how-to breakdowns. Impressions dropped under 300. What should I change?",
+      "expected_behaviors": [
+        "Identifies the imbalance: ~100% Authority, 0% Growth (missing top-of-funnel interest-graph hooks)",
+        "Prescribes shifting to the GASP mix: 40% Growth, 30% Authority, 20% Sales, 10% Personal",
+        "Checks whether the 1,500-word how-tos were also 2-4 steps ahead of the actual buyer"
+      ],
+      "anti_patterns": [
+        "Advising to post at 8:03am with 15 hashtags as the primary fix",
+        "Telling them to stop writing Authority posts completely (Authority is still 30% of the funnel)"
+      ]
+    }
+  ]
+}

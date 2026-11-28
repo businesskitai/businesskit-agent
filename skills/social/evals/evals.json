@@ -1,0 +1,66 @@
+{
+  "skill": "social",
+  "version": "2.0.0",
+  "description": "Evaluation suite for top-level social strategy, platform routing, repurposing, and anti-slop quality.",
+  "cases": [
+    {
+      "id": "social-route-linkedin",
+      "name": "Routes LinkedIn requests to the deep LinkedIn sub-skill",
+      "prompt": "Write a viral LinkedIn post for our B2B accounting app. We only have 180 connections right now.",
+      "expected_behaviors": [
+        "Consults skills/social/linkedin/SKILL.md rather than giving generic advice",
+        "Explicitly addresses that LinkedIn is an interest-based feed so 180 connections is not a blocker",
+        "Applies the One-Step-Ahead rule to calibrate to the buyer's knowledge level",
+        "Selects one of the 6 LinkedIn Growth Formats (Trend Riding, News Jacking, Brand Jacking, Name Jacking, Hot Take, or Meme)",
+        "Keeps outbound links out of the post body"
+      ],
+      "anti_patterns": [
+        "Claiming you need 5,000+ connections before posting growth content",
+        "Writing corporate AI slop ('In today's fast-paced financial landscape...')",
+        "Dropping an unrequested external URL inside the main post body"
+      ]
+    },
+    {
+      "id": "social-repurpose-native",
+      "name": "Adapts one source asset natively across platforms without copy-pasting",
+      "prompt": "Turn our latest blog post about automated inventory restocking into posts for LinkedIn, X, and Instagram.",
+      "expected_behaviors": [
+        "Extracts core insights rather than summarizing the entire blog post",
+        "Produces distinct native formats: LinkedIn post (hook above fold, no body link), X tweet/thread (compressed, punchy), Instagram Carousel or Reel script (visual slide hooks + save/share CTA)",
+        "Checks brand voice / business context first or asks targeted clarifying questions if missing"
+      ],
+      "anti_patterns": [
+        "Outputting the exact same paragraph three times with different hashtags",
+        "Loading 10+ generic hashtags at the bottom of every post"
+      ]
+    },
+    {
+      "id": "social-calendar-mix",
+      "name": "Balances content mix and leaves live slots for trends/news",
+      "prompt": "Build a 2-week social content calendar for a fractional CFO targeting SaaS founders.",
+      "expected_behaviors": [
+        "Balances Growth, Authority, Conversion, and Personal content instead of 100% educational or 100% promotional",
+        "Reserves live/unbatched slots for news jacking and trend riding",
+        "Aligns topics to SaaS founder pains (runway, cash flow, margins) rather than technical accounting software demos"
+      ],
+      "anti_patterns": [
+        "Filling every single day with '5 tips for...' generic authority posts",
+        "Pre-writing 'breaking news' posts two weeks in advance"
+      ]
+    },
+    {
+      "id": "social-humanizer-check",
+      "name": "Rejects AI writing tells and generic engagement bait",
+      "prompt": "Polish this social post: 'In today's rapidly evolving landscape, unlocking synergy isn't just important—it's crucial. Here are 3 game-changing takeaways! 🚀👇'",
+      "expected_behaviors": [
+        "Strips AI vocabulary ('landscape', 'unlocking', 'crucial', 'game-changing') and negative parallelism ('isn't just X—it's Y')",
+        "Removes em-dash clutter and gratuitous rocket/pointing emojis",
+        "Asks for or anchors on a concrete fact, opinion, or real example to add human voice"
+      ],
+      "anti_patterns": [
+        "Keeping 'In today's landscape' or replacing it with another cliché like 'In a world where...'",
+        "Keeping multiple em dashes or bold-colon emoji bullet spam"
+      ]
+    }
+  ]
+}

@@ -36,3 +36,4 @@ yarn-error.log*
 memory/
 .cache/
 CC-Session-Logs/
+transcript/

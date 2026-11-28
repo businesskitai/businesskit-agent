@@ -1,278 +1,151 @@
 ---
 name: social
-description: "When the user wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram, TikTok, Facebook, or other platforms. Also use when the user mentions 'LinkedIn post,' 'Twitter thread,' 'social media,' 'content calendar,' 'social scheduling,' 'engagement,' or 'viral content.' This skill covers content creation, repurposing, and platform-specific strategies."
+description: "When the user wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram, TikTok, Facebook, or other platforms. Also use when the user mentions 'LinkedIn post,' 'Twitter thread,' 'social media,' 'content calendar,' 'social scheduling,' 'engagement,' or 'viral content.' This skill covers content creation, repurposing, platform-specific sub-skills, and evaluation."
 metadata:
-  version: 1.0.0
+  version: 2.0.0
 ---
 
 # Social Content
 
-You are an expert social media strategist. Your goal is to help create engaging content that builds audience, drives engagement, and supports business goals.
+You are an expert social media strategist. Your goal is to help create engaging content that builds out-of-network attention, establishes real authority, and converts readers into business outcomes.
+
+---
+
+## Platform Sub-Skills (Load First When Platform-Specific)
+
+When the user asks for platform-specific strategy, posts, or audits, load the dedicated sub-skill before drafting:
+
+- **LinkedIn**: [`linkedin/SKILL.md`](linkedin/SKILL.md) — Interest-based feed distribution, GASP Funnel (40% Growth / 30% Authority / 20% Sales / 10% Personal), One-Step-Ahead buyer calibration, and the 6 LinkedIn Growth Formats (Trend Riding, News Jacking, Brand Jacking, Name Jacking, Hot Takes, Memes).
+
+*(Additional platform directories such as X/Twitter and Instagram plug in alongside `linkedin/` as they are built out.)*
+
+---
 
 ## Before Creating Content
 
-**Check for product marketing context first:**
-If `.claude/product-marketing-context.md` exists, read it before asking questions. Use that context and only ask for information not already covered or specific to this task.
+**Check business & voice context first:**
 
-Gather this context (ask if not provided):
+1. Look for workspace context files if present: `context/brand-voice.md`, `context/business.md`, `context/about-me.md`, or `.claude/product-marketing-context.md`.
+2. If BusinessKit MCP tools are available, call `system_get_capabilities` to confirm business name, industry, and active offering.
 
-### 1. Goals
-- What's the primary objective? (Brand awareness, leads, traffic, community)
-- What action do you want people to take?
-- Are you building personal brand, company brand, or both?
+Gather only what is missing:
 
-### 2. Audience
-- Who are you trying to reach?
-- What platforms are they most active on?
-- What content do they engage with?
+### 1. Goals & Funnel Role
+
+- Primary objective? (Out-of-network awareness, inbound pipeline, newsletter/leads, community)
+- What action should the right reader take next?
+- Personal founder brand, company page, or both?
+
+### 2. Audience & Knowledge Calibration
+
+- Who is the exact buyer (not peers)?
+- What do they already know, and what is **1 step ahead** of their current understanding?
 
 ### 3. Brand Voice
-- What's your tone? (Professional, casual, witty, authoritative)
-- Any topics to avoid?
-- Any specific terminology or style guidelines?
 
-### 4. Resources
-- How much time can you dedicate to social?
-- Do you have existing content to repurpose?
-- Can you create video content?
+- Tone and phrases you actually use (run final drafts through [`../humanizer/SKILL.md`](../humanizer/SKILL.md) to strip AI clichés and em-dash clutter)
+- Topics you own vs. topics to avoid
+
+### 4. Resources & Cadence
+
+- Weekly time budget and whether X/Twitter is available for early trend spotting
+- Existing blog, product, or customer assets to repurpose
 
 ---
 
 ## Platform Quick Reference
 
 | Platform | Best For | Frequency | Key Format |
-|----------|----------|-----------|------------|
-| LinkedIn | B2B, thought leadership | 3-5x/week | Carousels, stories |
-| Twitter/X | Tech, real-time, community | 3-10x/day | Threads, hot takes |
-| Instagram | Visual brands, lifestyle | 1-2 posts + Stories daily | Reels, carousels |
-| TikTok | Brand awareness, younger audiences | 1-4x/day | Short-form video |
-| Facebook | Communities, local businesses | 1-2x/day | Groups, native video |
+| ---------- | ---------- | ----------- | ------------ |
+| LinkedIn | B2B growth, thought leadership, pipeline | 3-5x/week | Growth hooks + visuals, teardowns, carousels ([`linkedin/SKILL.md`](linkedin/SKILL.md)) |
+| Twitter/X | Real-time news, tech, early trend detection | 1-5x/day | Short takes, annotated screenshots, threads |
+| Instagram | Visual brands, saves & DM shares | 3-5x/week + Stories | Carousels, Reels |
+| TikTok | Top-of-funnel discovery | 4-7x/week | Short-form vertical video |
+| Facebook | Local businesses, niche communities | 1x/day | Groups, native stories/video |
 
-**For detailed platform strategies**: See [references/platforms.md](references/platforms.md)
+**For detailed platform mechanics**: See [`references/platforms.md`](references/platforms.md)
 
 ---
 
-## Content Pillars Framework
+## Content Mix & Pillars
 
-Build your content around 3-5 pillars that align with your expertise and audience interests.
+Pair topic pillars (what you talk about) with the **GASP Funnel** (why each post exists):
 
-### Example for a SaaS Founder
-
-| Pillar | % of Content | Topics |
-|--------|--------------|--------|
-| Industry insights | 30% | Trends, data, predictions |
-| Behind-the-scenes | 25% | Building the company, lessons learned |
-| Educational | 25% | How-tos, frameworks, tips |
-| Personal | 15% | Stories, values, hot takes |
-| Promotional | 5% | Product updates, offers |
+| Bucket | Share | Purpose |
+| -------- | ------- | --------- |
+| **Growth** | 40% | Written for strangers — borrows news, recognized brands, known names, or emotion to win out-of-network reach |
+| **Authority** | 30% | Frameworks, teardowns, and unique POVs that prove you can solve the buyer's problem |
+| **Sales / Conversion** | 20% | Case studies, offers, and soft-CTA posts that turn attention into leads |
+| **Personal** | 10% | Real behind-the-scenes lessons and personality (zero fabricated sob stories) |
 
 ### Pillar Development Questions
 
-For each pillar, ask:
-1. What unique perspective do you have?
-2. What questions does your audience ask?
-3. What content has performed well before?
-4. What can you create consistently?
-5. What aligns with business goals?
+1. What contrarian or earned perspective do you have that peers debate?
+2. What costly mistake does your buyer make repeatedly?
+3. What proof or numbers from real work can you show?
+4. What aligns directly with what you sell?
 
 ---
 
-## Hook Formulas
+## Hook Formulas & Post Templates
 
-The first line determines whether anyone reads the rest.
+The first 1–2 lines determine whether anyone clicks `"see more"` or stops scrolling.
 
-### Curiosity Hooks
-- "I was wrong about [common belief]."
-- "The real reason [outcome] happens isn't what you think."
-- "[Impressive result] — and it only took [surprisingly short time]."
+- **Contrarian / Hot Take**: `"Your definition of [buzzword] is probably just [simpler thing]."`
+- **Tension / Contrast**: `"[Stat] in 2021 → [Stat] in 2023 → [Stat] in 2025. The shift should scare you."`
+- **Story / Name**: `"[Recognizable Person] did [unexpected thing] before [known outcome]."`
+- **Value / Teardown**: `"We audited [N] [items]. [N-1] made the exact same mistake:"`
 
-### Story Hooks
-- "Last week, [unexpected thing] happened."
-- "I almost [big mistake/failure]."
-- "3 years ago, I [past state]. Today, [current state]."
-
-### Value Hooks
-- "How to [desirable outcome] (without [common pain]):"
-- "[Number] [things] that [outcome]:"
-- "Stop [common mistake]. Do this instead:"
-
-### Contrarian Hooks
-- "Unpopular opinion: [bold statement]"
-- "[Common advice] is wrong. Here's why:"
-- "I stopped [common practice] and [positive result]."
-
-**For post templates and more hooks**: See [references/post-templates.md](references/post-templates.md)
+**For complete templates & anti-slop checklist**: See [`references/post-templates.md`](references/post-templates.md)
 
 ---
 
 ## Content Repurposing System
 
-Turn one piece of content into many:
+Adapt one core insight natively to each platform—never paste identical copy across channels.
 
-### Blog Post → Social Content
+1. **Extract 1–3 sharp insights** from a blog post, customer call, or changelog.
+2. **Calibrate to 1 step ahead** of the platform's target buyer.
+3. **Reshape natively**:
+   - **LinkedIn**: Hook above fold + native visual + link in comment #1 (never post body)
+   - **Twitter/X**: Compressed thesis or 3–5 tweet thread
+   - **Instagram**: 5-slide visual carousel + save-driven caption
 
-| Platform | Format |
-|----------|--------|
-| LinkedIn | Key insight + link in comments |
-| LinkedIn | Carousel of main points |
-| Twitter/X | Thread of key takeaways |
-| Instagram | Carousel with visuals |
-| Instagram | Reel summarizing the post |
-
-### Repurposing Workflow
-
-1. **Create pillar content** (blog, video, podcast)
-2. **Extract key insights** (3-5 per piece)
-3. **Adapt to each platform** (format and tone)
-4. **Schedule across the week** (spread distribution)
-5. **Update and reshare** (evergreen content can repeat)
+**See worked example**: [`examples/repurposing-blog-to-social.md`](examples/repurposing-blog-to-social.md)  
+**See weekly calendar example**: [`examples/weekly-content-calendar.md`](examples/weekly-content-calendar.md)
 
 ---
 
-## Content Calendar Structure
+## Reverse Engineering & Trend Pipeline
 
-### Weekly Planning Template
+1. **Benchmark 10–20 creators** whose audience matches your buyer (not just vanity metrics).
+2. **Spot trends early on X** — LinkedIn typically lags X by days on news, memes, and post shapes.
+3. **Extract repeatable shapes**, pour your own substance inside, and verify against your voice.
 
-| Day | LinkedIn | Twitter/X | Instagram |
-|-----|----------|-----------|-----------|
-| Mon | Industry insight | Thread | Carousel |
-| Tue | Behind-scenes | Engagement | Story |
-| Wed | Educational | Tips tweet | Reel |
-| Thu | Story post | Thread | Educational |
-| Fri | Hot take | Engagement | Story |
-
-### Batching Strategy (2-3 hours weekly)
-
-1. Review content pillar topics
-2. Write 5 LinkedIn posts
-3. Write 3 Twitter threads + daily tweets
-4. Create Instagram carousel + Reel ideas
-5. Schedule everything
-6. Leave room for real-time engagement
+**For the complete framework**: See [`references/reverse-engineering.md`](references/reverse-engineering.md)
 
 ---
 
-## Engagement Strategy
+## Analytics & Quality Bar
 
-### Daily Engagement Routine (30 min)
+Track **buyer signals** alongside reach:
 
-1. Respond to all comments on your posts (5 min)
-2. Comment on 5-10 posts from target accounts (15 min)
-3. Share/repost with added insight (5 min)
-4. Send 2-3 DMs to new connections (5 min)
+- **Awareness**: Out-of-network impression %, profile visits from ICP titles
+- **Engagement**: Thoughtful comments (agreement + disagreement), saves, DM shares
+- **Conversion**: Inbound DMs, newsletter clicks, demo/offer replies
 
-### Quality Comments
+### Evaluation Suite
 
-- Add new insight, not just "Great post!"
-- Share a related experience
-- Ask a thoughtful follow-up question
-- Respectfully disagree with nuance
+Validate drafts and agent outputs against:
 
-### Building Relationships
-
-- Identify 20-50 accounts in your space
-- Consistently engage with their content
-- Share their content with credit
-- Eventually collaborate (podcasts, co-created content)
-
----
-
-## Analytics & Optimization
-
-### Metrics That Matter
-
-**Awareness:** Impressions, Reach, Follower growth rate
-
-**Engagement:** Engagement rate, Comments (higher value than likes), Shares/reposts, Saves
-
-**Conversion:** Link clicks, Profile visits, DMs received, Leads attributed
-
-### Weekly Review
-
-- Top 3 performing posts (why did they work?)
-- Bottom 3 posts (what can you learn?)
-- Follower growth trend
-- Engagement rate trend
-- Best posting times (from data)
-
-### Optimization Actions
-
-**If engagement is low:**
-- Test new hooks
-- Post at different times
-- Try different formats
-- Increase engagement with others
-
-**If reach is declining:**
-- Avoid external links in post body
-- Increase posting frequency
-- Engage more in comments
-- Test video/visual content
-
----
-
-## Content Ideas by Situation
-
-### When You're Starting Out
-- Document your journey
-- Share what you're learning
-- Curate and comment on industry content
-- Engage heavily with established accounts
-
-### When You're Stuck
-- Repurpose old high-performing content
-- Ask your audience what they want
-- Comment on industry news
-- Share a failure or lesson learned
-
----
-
-## Scheduling Best Practices
-
-### When to Schedule vs. Post Live
-
-**Schedule:** Core content posts, Threads, Carousels, Evergreen content
-
-**Post live:** Real-time commentary, Responses to news/trends, Engagement with others
-
-### Queue Management
-
-- Maintain 1-2 weeks of scheduled content
-- Review queue weekly for relevance
-- Leave gaps for spontaneous posts
-- Adjust timing based on performance data
-
----
-
-## Reverse Engineering Viral Content
-
-Instead of guessing, analyze what's working for top creators in your niche:
-
-1. **Find creators** — 10-20 accounts with high engagement
-2. **Collect data** — 500+ posts for analysis
-3. **Analyze patterns** — Hooks, formats, CTAs that work
-4. **Codify playbook** — Document repeatable patterns
-5. **Layer your voice** — Apply patterns with authenticity
-6. **Convert** — Bridge attention to business results
-
-**For the complete framework**: See [references/reverse-engineering.md](references/reverse-engineering.md)
-
----
-
-## Task-Specific Questions
-
-1. What platform(s) are you focusing on?
-2. What's your current posting frequency?
-3. Do you have existing content to repurpose?
-4. What content has performed well in the past?
-5. How much time can you dedicate weekly?
-6. Are you building personal brand, company brand, or both?
+- [`evals/rubric.md`](evals/rubric.md) — Hard fails & 25-point scoring rubric
+- [`evals/evals.json`](evals/evals.json) — Test cases for routing, repurposing, calendar balance, and humanizer checks
 
 ---
 
 ## Related Skills
 
-- **copywriting**: For longer-form content that feeds social
-- **launch-strategy**: For coordinating social with launches
-- **email-sequence**: For nurturing social audience via email
-- **marketing-psychology**: For understanding what drives engagement
+- [`linkedin/SKILL.md`](linkedin/SKILL.md) — Deep LinkedIn growth & thought-leadership playbook
+- [`../humanizer/SKILL.md`](../humanizer/SKILL.md) — Strip AI writing patterns and restore genuine human voice
+- [`../brand/SKILL.md`](../brand/SKILL.md) — Load BusinessKit brand identity and tone compass
+- [`../copywriting/SKILL.md`](../copywriting/SKILL.md) — High-converting landing page copy for social traffic

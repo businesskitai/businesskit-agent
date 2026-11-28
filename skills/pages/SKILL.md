@@ -31,13 +31,14 @@ The canonical blueprints and field schemas are located in:
 | Category | Native Section Types | Description |
 | :--- | :--- | :--- |
 | **Navigation** | `sc_navbar` | Sticky responsive navigation bar with brand title, links, and CTA button. |
-| **Hero** | `sc_hero`, `hero_section` | Primary landing banner with headline, subhead, primary/secondary action buttons, and badge. |
-| **Features** | `sc_use_cases`, `sc_features` | Interactive feature tab cards or grid highlighting core capabilities. |
-| **Showcase** | `sc_workspace`, `sc_under_the_hood` | Split product demo with terminal, preview code, or app screenshots. |
-| **Conversion** | `pricing`, `cta_section` | Tiered pricing cards (monthly/yearly toggle), feature checklists, and purchase CTAs. |
-| **Content** | `faq`, `about_section`, `text` | Accessible accordion FAQ block, company story, or rich prose. |
+| **Hero** | `sc_hero`, `hero_section` | Primary landing banner with headline, subhead, primary/secondary action buttons, and note. |
+| **Features** | `sc_use_cases` | Interactive feature tab cards with icons, headlines, descriptions, and terminal previews. |
+| **Showcase** | `sc_workspace`, `sc_under_the_hood` | Split product demo with stats, accordion tabs, and terminal/background previews. |
+| **Conversion** | `pricing`, `cta_section` | Tiered pricing cards, feature pairs, and purchase/call-to-action CTAs. |
+| **Content** | `faq`, `about_section`, `text` | Accessible accordion FAQ block, company story, or rich HTML/prose. |
 | **Social Proof** | `testimonials` | Customer quote cards with avatars, author roles, and star ratings. |
-| **Footer** | `sc_footer` | Multi-column navigation footer with copyright and social links. |
+| **Education** | `curriculum` | Course modules and lesson breakdown cards. |
+| **Footer** | `sc_footer` | Multi-column navigation footer with status badge, copyright, and social links. |
 
 ---
 
@@ -109,20 +110,42 @@ call_tool("page_create", {
   "sections": [
     {
       "type": "sc_navbar",
-      "data": { "brandName": "CloudKit", "ctaText": "Deploy Now", "ctaLink": "/signup" }
+      "data": {
+        "brandName": "CloudKit",
+        "links": [{ "label": "Features", "url": "#features" }, { "label": "Pricing", "url": "#pricing" }],
+        "ctaText": "Deploy Now",
+        "ctaUrl": "/signup"
+      }
     },
     {
       "type": "sc_hero",
       "data": {
-        "headline": "Deploy Serverless Apps in Seconds",
-        "subheadline": "Zero config, global edge latency, automated database replication.",
-        "primaryBtnText": "Get Started Free",
-        "primaryBtnUrl": "/signup"
+        "title": "Deploy Serverless Apps in Seconds",
+        "subtitle": "Zero config, global edge latency, automated database replication.",
+        "primaryButtonText": "Get Started Free",
+        "primaryButtonUrl": "/signup",
+        "secondaryButtonText": "View Demo",
+        "secondaryButtonUrl": "#features"
       }
     },
     {
       "type": "sc_use_cases",
-      "data": { "title": "Platform Highlights", "items": [...] }
+      "data": {
+        "badgeText": "USE CASES",
+        "title": "Platform Highlights",
+        "subtitle": "Everything built for modern operations.",
+        "tabs": [
+          {
+            "id": "tab-1",
+            "icon": "zap",
+            "title": "Edge Deploy",
+            "eyebrow": "Edge Deploy",
+            "subtitle": "Ship globally in one command",
+            "headline": "Zero cold starts.",
+            "body": "Deploy isolated workloads closer to every customer."
+          }
+        ]
+      }
     },
     {
       "type": "custom",
@@ -130,15 +153,37 @@ call_tool("page_create", {
     },
     {
       "type": "pricing",
-      "data": { "title": "Transparent Plans", "tiers": [...] }
+      "data": {
+        "title": "Transparent Plans",
+        "description": "Choose the plan that fits your team.",
+        "plans": [
+          {
+            "offer": "MOST POPULAR",
+            "title": "Pro",
+            "description": "For growing teams.",
+            "price": "$99",
+            "sale_price": "$79",
+            "price_text": "/mo",
+            "features": [{ "key": "Workspaces", "value": "Unlimited" }],
+            "cta_text": "Get Pro Access",
+            "cta_url": "/signup"
+          }
+        ]
+      }
     },
     {
       "type": "faq",
-      "data": { "items": [{ "question": "Can I self-host?", "answer": "Yes..." }] }
+      "data": {
+        "title": "Frequently Asked Questions",
+        "items": [{ "question": "Can I self-host?", "answer": "Yes..." }]
+      }
     },
     {
       "type": "sc_footer",
-      "data": { "copyright": "© 2026 CloudKit. All rights reserved." }
+      "data": {
+        "brandName": "CloudKit",
+        "copyright": "© 2026 CloudKit. All rights reserved."
+      }
     }
   ],
   "published": false
@@ -147,8 +192,8 @@ call_tool("page_create", {
 
 ---
 
-### D. Update Page Sections
-Fetch existing structure first with `page_get`, modify sections, and save:
+### D. Inspect & Update Page / Component
+Fetch existing structure first with `page_get` (or `component_get` for custom components), modify sections, and save:
 ```json
 call_tool("page_update", {
   "page_id_or_slug": "cloud",

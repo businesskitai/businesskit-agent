@@ -23,13 +23,13 @@ The user may provide:
 
 ## Section Assembly Rules
 Assemble the page using native modular section types that fit the page purpose:
-- **Header**: `sc_navbar` — Sticky responsive navigation with brand logo and CTA button.
+- **Header**: `sc_navbar` — Sticky responsive navigation with brand logo, links, and CTA button.
 - **Hero**: `sc_hero` or `hero_section` — High-impact hero banner with headline, subtitle, and primary/secondary action buttons.
-- **Features / Benefits**: `sc_use_cases` or `sc_features` — Grid or card layout highlighting capabilities.
-- **Showcase / Proof**: `sc_workspace` or `sc_under_the_hood` — Interactive demo preview or split screenshot.
-- **Pricing / Conversion**: `pricing` or `cta_section` — Tiered price cards with feature checks and conversion buttons.
-- **Content / FAQ**: `faq` or `text` — Accordion FAQ block for objection handling.
-- **Footer**: `sc_footer` — Multi-column site footer with navigation links and copyright.
+- **Features / Benefits**: `sc_use_cases` — Interactive tabbed showcase highlighting capabilities.
+- **Showcase / Proof**: `sc_workspace` or `sc_under_the_hood` — Split interactive terminal/preview with stats and overview.
+- **Pricing / Conversion**: `pricing` or `cta_section` — Tiered price cards with feature pairs and conversion buttons.
+- **Content / FAQ**: `faq`, `about_section`, or `text` — Accordion FAQ block, about story, or rich HTML text block.
+- **Footer**: `sc_footer` — Multi-column site footer with navigation links, status badge, and copyright.
 
 ## Design System & Theme Alignment
 All native sections automatically adopt the business design tokens:
@@ -50,28 +50,56 @@ Construct a structured array of sections:
 [
   {
     "type": "sc_navbar",
-    "data": { "brandName": "My Store", "ctaText": "Get Started", "ctaLink": "/signup" }
+    "data": {
+      "brandName": "My Store",
+      "links": [{ "label": "Features", "url": "#features" }, { "label": "FAQ", "url": "#faq" }],
+      "ctaText": "Get Started",
+      "ctaUrl": "/signup"
+    }
   },
   {
     "type": "sc_hero",
     "data": {
-      "headline": "Empower Your Business Workflow",
-      "subheadline": "All-in-one platform for sales, billing, and content management.",
-      "primaryBtnText": "Start Free Trial",
-      "primaryBtnUrl": "/pricing"
+      "title": "Empower Your Business Workflow",
+      "subtitle": "All-in-one platform for sales, billing, and content management.",
+      "primaryButtonText": "Start Free Trial",
+      "primaryButtonUrl": "/pricing",
+      "secondaryButtonText": "Book a demo →",
+      "secondaryButtonUrl": "/contact"
     }
   },
   {
     "type": "sc_use_cases",
-    "data": { "title": "Why Choose Us", "items": [...] }
+    "data": {
+      "badgeText": "USE CASES",
+      "title": "Why Choose Us",
+      "subtitle": "Built to streamline your daily operations.",
+      "tabs": [
+        {
+          "id": "workflow",
+          "icon": "zap",
+          "title": "Fast Checkout",
+          "eyebrow": "Fast Checkout",
+          "subtitle": "Ring up bills in seconds",
+          "headline": "Zero waiting at the counter.",
+          "body": "Handle POS billing, inventory updates, and customer receipts in one flow."
+        }
+      ]
+    }
   },
   {
     "type": "faq",
-    "data": { "items": [{ "question": "How does it work?", "answer": "..." }] }
+    "data": {
+      "title": "Frequently Asked Questions",
+      "items": [{ "question": "How does it work?", "answer": "..." }]
+    }
   },
   {
     "type": "sc_footer",
-    "data": { "copyright": "© 2026 My Business. All rights reserved." }
+    "data": {
+      "brandName": "My Business",
+      "copyright": "© 2026 My Business. All rights reserved."
+    }
   }
 ]
 ```
@@ -90,7 +118,7 @@ Call `page_create` with:
 
 ### Step 4: Report Results
 1. Output page summary: Title, slug, total sections configured.
-2. Provide preview link: `/pages/<slug>`
+2. Provide builder/preview link: `/dashboard/pages/<id>` (public route: `/pages/<slug>`).
 3. Explain next actions:
    - Preview or test live: `/publish-page <slug>`
    - Customize specific sections: `/update-page <slug>`

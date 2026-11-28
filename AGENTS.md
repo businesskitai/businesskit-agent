@@ -48,7 +48,7 @@ You are operating a business through **BusinessKit**. You interact with the busi
 | :--- | :--- | :--- |
 | **System** | `system_get_capabilities`, `profile_list`, `profile_switch` | Check active features, list profiles, switch organizations. |
 | **Docs & CMS** | `blog_post_create`, `content_list`, `content_get`, `content_update` | Articles, documentation (`cat_32`), guides (`cat_36`), blogs. |
-| **Pages & Web** | `page_create`, `page_get`, `page_update`, `page_publish`, `component_create`, `page_get_section_schema` | Visual storefront, landing pages, custom HTML/CSS components. |
+| **Pages & Web** | `page_create`, `page_get`, `page_update`, `page_publish`, `page_list`, `component_create`, `component_list`, `component_get`, `page_get_section_schema` | Visual storefront, landing pages, custom HTML/CSS components. |
 | **Shop & POS** | `shop_create_new_bill`, `invoice_create`, `invoice_send` | POS walk-in billing, B2B invoices, sales orders. |
 | **Inventory** | `inventory_add_stock`, `inventory_get_levels`, `inventory_receive_purchase_invoice`, `product_update_pricing` | Physical stock levels, purchase bills, price lists. |
 | **CRM** | `contact_create`, `contact_update` | Customer contacts, leads, companies, phone/email. |

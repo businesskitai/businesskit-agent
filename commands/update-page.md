@@ -4,7 +4,7 @@ name: "Update Website Page"
 slash: "/update-page"
 description: "Update sections, copy, or settings on an existing page"
 domain_tags: ["pages"]
-required_tools: ["page_get", "page_update", "page_list"]
+required_tools: ["page_get", "page_update", "page_list", "page_get_section_schema"]
 ---
 
 # Update Website Page (`/update-page`)
@@ -15,6 +15,7 @@ Fetch, revise, and update copy, visual sections, styling, or metadata on an exis
 - `page_get(page_id_or_slug: string)`: Retrieves the full current page structure, sections array, and metadata.
 - `page_update(page_id_or_slug: string, title?: string, slug?: string, excerpt?: string, sections?: array, published?: boolean)`: Saves updates.
 - `page_list(published_only?: boolean)`: Discovers page IDs/slugs if target is ambiguous.
+- `page_get_section_schema(category?: string, section_type?: string)`: Inspects section schemas before adding new native sections.
 
 ## Accepted Arguments
 - `/update-page <slug>` e.g. `/update-page home` or `/update-page about`
@@ -52,4 +53,4 @@ Call `page_update` with:
 
 ### Step 4: Confirmation
 1. Detail the exact changes applied (e.g. "Updated hero headline", "Appended 3 FAQs").
-2. Provide page status (Draft or Live) and link: `/pages/<slug>`.
+2. Provide page status (Draft or Live) and builder/preview link: `/dashboard/pages/<id>` (public route: `/pages/<slug>`).
