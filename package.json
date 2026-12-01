@@ -1,6 +1,6 @@
 {
   "name": "@businesskit/agent",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Official Model Context Protocol (MCP) server & agent toolbelt for BusinessKit — POS, invoicing, inventory restock, CRM, and website publishing.",
   "type": "module",
   "main": "dist/server.js",
@@ -38,9 +38,11 @@
     "build": "esbuild src/server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
     "start": "node dist/server.js",
     "dev": "tsx src/server.ts",
+    "test": "tsx --test test/inbox-contract.test.ts test/social-contract.test.ts",
     "setup": "bash ./scripts/setup.sh",
     "setup:ts": "npx tsx scripts/setup.ts",
     "update": "bash ./scripts/update.sh",
+    "release": "node scripts/release.js",
     "prepack": "npm run build"
   },
   "keywords": [

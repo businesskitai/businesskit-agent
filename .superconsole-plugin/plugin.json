@@ -1,7 +1,7 @@
 {
   "id": "businesskit",
   "name": "BusinessKit Agent",
-  "version": "1.0.5",
+  "version": "1.0.8",
   "description": "Autonomous business copilot: POS sales billing, B2B invoicing, purchase restock, visual landing pages, CMS publishing, and CRM via native MCP tools.",
   "author": "BusinessKit",
   "icon": "💼",

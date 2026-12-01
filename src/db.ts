@@ -65,7 +65,18 @@ export function getTursoConfig(): { url: string; token: string; readOnly: boolea
 }
 
 export function isDbConfigured(): boolean {
-  return getTursoConfig() !== null;
+  return clientInstance !== null || getTursoConfig() !== null;
+}
+
+export function __setDbClientForTest(client: Client | null, profileId?: string): void {
+  clientInstance = client;
+  if (profileId !== undefined) {
+    currentProfileId = profileId;
+    profileResolved = true;
+  } else if (client === null) {
+    currentProfileId = process.env.PROFILE_ID || process.env.BK_PROFILE_ID || '';
+    profileResolved = false;
+  }
 }
 
 export function isDbReadOnly(): boolean {

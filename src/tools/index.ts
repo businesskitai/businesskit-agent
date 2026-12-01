@@ -7,6 +7,7 @@ import { contentTools } from './content.js';
 import { pagesTools } from './pages.js';
 import { domainTools } from './domains.js';
 import { inboxTools } from './inbox.js';
+import { socialTools } from './social.js';
 import { systemTools } from './system.js';
 import { getActiveProfileId, isDbConfigured, isDbReadOnly } from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
@@ -20,6 +21,7 @@ export const allTools: ToolDefinition[] = [
   ...pagesTools,
   ...domainTools,
   ...inboxTools,
+  ...socialTools,
   ...systemTools,
 ];
 
@@ -67,6 +69,26 @@ const WRITE_TOOLS = new Set([
   'inbox_tool_schedule_send',
   'inbox_tool_archive',
   'inbox_tool_save_attachments',
+  'inbox_tool_remove_label',
+  'inbox_tool_mark_read',
+  'inbox_tool_snooze',
+  'inbox_tool_save_summary',
+  'inbox_tool_compose_draft',
+  'inbox_tool_propose_send',
+  'inbox_tool_create_rule',
+  'inbox_tool_add_address_rule',
+  'inbox_tool_release_held',
+  'inbox_tool_create_mailbox',
+  'social_tool_label_post',
+  'social_tool_tag_conversation',
+  'social_tool_link_crm_contact',
+  'social_tool_create_post_draft',
+  'social_tool_repurpose',
+  'social_tool_save_reply_draft',
+  'social_tool_propose_action',
+  'social_tool_manage_queue_slot',
+  'social_tool_analyze_competitor',
+  'social_tool_draft_broadcast',
   'profile_switch',
 ]);
 

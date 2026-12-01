@@ -2,6 +2,7 @@
 // Platform Introspection & Profile Management MCP Tools
 
 import { getActiveProfileId, setActiveProfileId, query, isDbConfigured } from '../db.js';
+import { getAllToolDefinitions } from './index.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
 export const systemTools: ToolDefinition[] = [
@@ -28,6 +29,7 @@ export const systemTools: ToolDefinition[] = [
         { name: 'pages', description: 'Website pages, landing pages, site content, and publishing' },
         { name: 'domains', description: 'Domain portfolio management, RDAP status, expiry tracking, and renewal reminders' },
         { name: 'inbox', description: 'Unified inbox — thread triage, labelling, reply drafting, scheduling, and archiving' },
+        { name: 'social', description: 'Social media accounts, content repurposing, draft composer, inbox conversations, and analytics' },
         { name: 'system', description: 'Platform introspection, profile switching, and agent system utilities' },
       ];
 
@@ -38,7 +40,7 @@ export const systemTools: ToolDefinition[] = [
         architecture: 'Model Context Protocol (MCP) stdio JSON-RPC server',
         active_domains: matchingDomains,
         database_connected: isDbConfigured(),
-        total_tools: 36,
+        total_tools: getAllToolDefinitions().length,
       };
     },
   },

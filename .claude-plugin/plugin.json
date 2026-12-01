@@ -1,7 +1,7 @@
 {
   "name": "businesskit",
   "description": "Universal BusinessKit Agent — operate your business via BusinessKit native MCP tools. Works with Antigravity, Claude Code, Cursor, VS Code, and Gemini CLI.",
-  "version": "1.0.0",
+  "version": "1.0.8",
   "author": {
     "name": "BusinessKit",
     "email": "hello@businesskit.io"

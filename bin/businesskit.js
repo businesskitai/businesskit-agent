@@ -26,21 +26,27 @@ if (arg1 === 'update' || arg1 === 'upgrade' || arg1 === '--update') {
   });
   proc.on('exit', (code) => process.exit(code ?? 0));
 } else {
-  // Start the Model Context Protocol (MCP) server
+  // Start CLI subcommand (`tools`, `call`, `tick-inbox`) or stdio MCP server
   const distServer = join(root, 'dist', 'server.js');
   if (existsSync(distServer)) {
-    import(distServer).then((mod) => {
-      if (typeof mod.startServer === 'function') {
-        mod.startServer().catch((err) => {
-          console.error('[BusinessKit MCP] Server startup error:', err);
-          process.exit(1);
-        });
+    import(distServer).then(async (mod) => {
+      try {
+        if (typeof mod.runCliCommand === 'function') {
+          const handled = await mod.runCliCommand(process.argv.slice(2));
+          if (handled) return;
+        }
+        if (typeof mod.startServer === 'function') {
+          await mod.startServer();
+        }
+      } catch (err) {
+        console.error('[BusinessKit CLI/MCP] Error:', err);
+        process.exit(1);
       }
     });
   } else {
     // Development fallback using tsx
     const tsServer = join(root, 'src', 'server.ts');
-    const proc = spawn('npx', ['tsx', tsServer], {
+    const proc = spawn('npx', ['tsx', tsServer, ...process.argv.slice(2)], {
       stdio: 'inherit',
       cwd: root,
       env: { ...process.env },
