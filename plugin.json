@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "businesskit",
   "displayName": "BusinessKit",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "Universal BusinessKit autonomous agent kit — POS billing, B2B invoices, inventory restocking, CRM contacts, customer support triage, and website publishing via native MCP tools.",
   "logo": "assets/logo.svg",
   "author": {

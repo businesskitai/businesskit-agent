@@ -3,17 +3,18 @@
  * BusinessKit Agent — Release & Version Bump Automation
  *
  * Usage:
- *   node scripts/release.js <new-version|patch|minor|major> [--push] [--skip-build]
+ *   node scripts/release.js <new-version|patch|minor|major> [--push] [--npm] [--skip-build]
  *
  * Examples:
- *   node scripts/release.js 1.0.8
- *   node scripts/release.js 1.0.8 --push
- *   node scripts/release.js patch --push
+ *   node scripts/release.js 1.0.10
+ *   node scripts/release.js 1.0.10 --npm --push
+ *   node scripts/release.js patch --npm --push
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,7 +25,19 @@ const args = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 const flags = new Set(process.argv.slice(2).filter((arg) => arg.startsWith('--')));
 
 const shouldPush = flags.has('--push') || process.env.npm_config_push === 'true';
+const shouldPublishNpm = flags.has('--npm') || process.env.npm_config_npm === 'true';
 const skipBuild = flags.has('--skip-build') || process.env.npm_config_skip_build === 'true';
+
+function readNpmToken() {
+  if (process.env.NPM_ACCESS_TOKEN) return process.env.NPM_ACCESS_TOKEN.trim();
+  for (const candidate of [path.join(ROOT_DIR, '.env'), path.resolve(ROOT_DIR, '..', '.env')]) {
+    if (!fs.existsSync(candidate)) continue;
+    const text = fs.readFileSync(candidate, 'utf8');
+    const match = text.match(/^NPM_ACCESS_TOKEN=(.+)$/m);
+    if (match) return match[1].trim().replace(/^['"]|['"]$/g, '');
+  }
+  return null;
+}
 
 if (args.length === 0) {
   console.error(`\x1b[31mError: Missing new version argument.\x1b[0m`);
@@ -185,6 +198,28 @@ if (!skipBuild) {
   console.log(`\x1b[33mSkipping verification builds (--skip-build specified).\x1b[0m\n`);
 }
 
+if (shouldPublishNpm) {
+  console.log(`\x1b[33mPublishing ${currentPkg.name}@${newVersion} to npm (before pushing git tag)...\x1b[0m`);
+  const token = readNpmToken();
+  let tmpRc = null;
+  const npmEnv = { ...process.env };
+  if (token) {
+    tmpRc = path.join(os.tmpdir(), `npmrc-release-${process.pid}`);
+    fs.writeFileSync(tmpRc, `//registry.npmjs.org/:_authToken=${token}\n`, { mode: 0o600 });
+    npmEnv.NPM_CONFIG_USERCONFIG = tmpRc;
+  }
+  try {
+    execFileSync('npm', ['publish', '--access', 'public'], {
+      cwd: ROOT_DIR,
+      env: npmEnv,
+      stdio: 'inherit',
+    });
+    console.log(`\x1b[32m✓\x1b[0m Published ${currentPkg.name}@${newVersion} to npm.\n`);
+  } finally {
+    if (tmpRc && fs.existsSync(tmpRc)) fs.unlinkSync(tmpRc);
+  }
+}
+
 if (shouldPush) {
   console.log(`\x1b[33mExecuting Git commit, tag, and push...\x1b[0m`);
   execSync('git add .', { cwd: ROOT_DIR, stdio: 'inherit' });
@@ -196,13 +231,14 @@ if (shouldPush) {
   console.log(`\n\x1b[1;32m🎉 Successfully released and pushed ${newTag} to origin!\x1b[0m\n`);
 } else {
   console.log(`\x1b[1;32m✓ All files updated successfully to ${newTag}.\x1b[0m`);
-  console.log(`\nNext steps to commit and push:\n`);
+  console.log(`\nNext steps to publish to npm & push:\n`);
+  if (!shouldPublishNpm) {
+    console.log(`  npm publish --access public   # publish to npm BEFORE pushing the v* tag!`);
+  }
   console.log(`  git add .`);
   console.log(`  git commit -m "chore(release): ${newTag}"`);
   console.log(`  git tag ${newTag}`);
   console.log(`  git push origin main`);
   console.log(`  git push origin ${newTag}`);
-  console.log(`\nNext step to publish to npm (when authenticated):`);
-  console.log(`  npm publish --access public`);
-  console.log(`\n(Or run with --push next time to automate git commit, tag, and push)\n`);
+  console.log(`\n(Or run with --npm --push next time to automate everything)\n`);
 }

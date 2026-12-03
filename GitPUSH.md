@@ -27,12 +27,16 @@ git push origin main
 `@businesskit/agent` includes an automated release runner [`scripts/release.js`](scripts/release.js). It automatically updates all 9 version manifests across npm, MCP Registry, TypeScript source, and IDE plugins, verifies TypeScript types, rebuilds `dist/server.js`, runs contract tests, commits, tags, and pushes in a single step:
 
 ```bash
-# Bump to 1.0.8, run tsc + build + tests, commit, tag, and push:
-npm run release 1.0.8 --push
+# Bump to 1.0.10, run tsc + build + tests, publish to npm (using NPM_ACCESS_TOKEN), commit, tag, and push:
+npm run release 1.0.10 --npm --push
 
 # Or bump the patch/minor/major segment automatically:
-npm run release patch --push
+npm run release patch --npm --push
 ```
+
+> [!IMPORTANT]
+> **Publish to npm BEFORE pushing the `v*` tag!**  
+> The MCP Registry verifies that `@businesskit/agent@<version>` already exists on npm. Passing `--npm --push` publishes to npm first and pushes the tag right after.
 
 #### Other Handy Modes
 
@@ -96,15 +100,17 @@ Whenever bumping versions (e.g. from `1.0.7` to `1.0.8`), all 9 version files be
 
 ## 📦 npm Package Publishing (`@businesskit/agent`)
 
-After pushing the release commit and tag to GitHub, publish to npm when logged in:
+Publish to npm **before** pushing the `v*` tag (otherwise `.github/workflows/publish-mcp.yml` fails with 404 when the MCP Registry checks npm):
 
-```bash
-# Verify npm authentication
-npm whoami
+- **Automated (recommended)**: `npm run release 1.0.10 --npm --push` reads `NPM_ACCESS_TOKEN` from `.env` or `../.env` (no `npm login` needed), publishes to npm first, and then commits, tags, and pushes.
+- **Manual**:
+  ```bash
+  # Verify npm authentication (or set NPM_ACCESS_TOKEN in .env / ../.env)
+  npm whoami
 
-# Publish public package (runs prepack -> npm run build automatically)
-npm publish --access public
-```
+  # Publish public package (runs prepack -> npm run build automatically)
+  npm publish --access public
+  ```
 
 - **Note**: `package.json` `"files"` controls what is shipped (`bin`, `dist`, `src`, `commands`, `skills`, `templates`, `scripts`, `rules`, `assets`, plugin manifests, and docs). Never commit `.env` or `memory/`.
 

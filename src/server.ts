@@ -17,7 +17,7 @@ export async function startServer(): Promise<void> {
   const server = new Server(
     {
       name: 'io.github.businesskitai/agent',
-      version: '1.0.9',
+      version: '1.0.10',
     },
     {
       capabilities: {
