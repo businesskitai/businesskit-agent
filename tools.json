@@ -1,0 +1,3908 @@
+{
+  "version": 1,
+  "count": 103,
+  "cli_only_tools": [
+    "profile_list",
+    "profile_switch"
+  ],
+  "tools": [
+    {
+      "name": "inventory_receive_purchase_invoice",
+      "domain": "shop",
+      "description": "Receive inventory items from a vendor purchase invoice, vendor bill, or restock shipment. Records a formal Goods Receipt / Purchase document (doc_type='goods_receipt'), auto-creates missing products in shop_items with clean 10-char alphanumeric SKUs (e.g. '7PKFJ7I5ND'), updates item cost prices, selling prices / markup % (shop_items.price), MRP (default_mrp), taxes, packaging, and logs stock ledger movements with movement_type 'purchase'.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "vendor_name": {
+            "type": "string",
+            "description": "Supplier / Vendor company name (e.g. 'Sun Pharma Healthcare', 'Apple Inc.')"
+          },
+          "invoice_number": {
+            "type": "string",
+            "description": "Vendor's invoice or bill number (e.g. 'INV-MED-44021', 'INV-APL-2026-089')"
+          },
+          "invoice_date": {
+            "type": "string",
+            "description": "Invoice date (e.g. '2026-09-11' or ISO date), optional."
+          },
+          "location": {
+            "type": "string",
+            "description": "Warehouse / store name, optional (defaults to Main Warehouse)."
+          },
+          "media_id": {
+            "type": "string",
+            "description": "Associated media/attachment ID from uploaded invoice document, optional."
+          },
+          "default_markup_pct": {
+            "type": "number",
+            "description": "Default markup % applied to cost_price to compute selling price for shop_items.price (e.g. 20 for cost + 20%), optional."
+          },
+          "grand_total": {
+            "type": "number",
+            "description": "Total final invoice payable amount (after discounts and taxes, e.g. 5091.84), optional."
+          },
+          "subtotal": {
+            "type": "number",
+            "description": "Pre-tax/discount subtotal, optional."
+          },
+          "payment_status": {
+            "type": "string",
+            "enum": [
+              "paid",
+              "due",
+              "partial",
+              "confirmed"
+            ],
+            "description": "Payment status of the invoice, optional (defaults to 'confirmed' or 'paid' if paid)."
+          },
+          "payment_method": {
+            "type": "string",
+            "description": "Payment method (e.g. 'cash', 'bank_transfer', 'upi', 'credit'), optional."
+          },
+          "payment_terms": {
+            "type": "string",
+            "description": "Payment terms (e.g. 'Net 30', 'Net 15', 'Immediate', 'Due on Receipt'), optional."
+          },
+          "line_items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "description": "Item SKU, ID, or product name (e.g. 'URISPAS TAB', 'Apple Mac Mini', '7PKFJ7I5ND')"
+                },
+                "sku": {
+                  "type": "string",
+                  "description": "Explicit product SKU code if provided on bill, optional."
+                },
+                "quantity": {
+                  "type": "number",
+                  "description": "Billed quantity received (e.g. 50, 10)"
+                },
+                "free_qty": {
+                  "type": "number",
+                  "description": "Free scheme quantity (e.g. 5 for 'buy 50 get 5 free'), optional."
+                },
+                "unit_cost": {
+                  "type": "number",
+                  "description": "Unit cost price before discount/tax (optional if cost_price given)."
+                },
+                "cost_price": {
+                  "type": "number",
+                  "description": "Net unit purchase cost price after line discounts."
+                },
+                "selling_price": {
+                  "type": "number",
+                  "description": "Selling price to update on shop_items.price (optional)."
+                },
+                "price": {
+                  "type": "number",
+                  "description": "Alias for selling_price (optional)."
+                },
+                "markup_pct": {
+                  "type": "number",
+                  "description": "Markup percentage on cost_price (optional)."
+                },
+                "mrp": {
+                  "type": "number",
+                  "description": "Maximum Retail Price (default_mrp), optional."
+                },
+                "tax_pct": {
+                  "type": "number",
+                  "description": "GST / Tax percentage (e.g. 12 for 12% GST), optional."
+                },
+                "batch_number": {
+                  "type": "string",
+                  "description": "Batch / Lot number (e.g. 'B2401', optional."
+                },
+                "expiry_date": {
+                  "type": "string",
+                  "description": "Expiry date string (e.g. '2026-12', '12/26'), optional."
+                }
+              },
+              "required": [
+                "item",
+                "quantity"
+              ]
+            },
+            "description": "List of items received on the purchase invoice"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional notes or comments."
+          }
+        },
+        "required": [
+          "vendor_name",
+          "line_items"
+        ]
+      }
+    },
+    {
+      "name": "product_update_pricing",
+      "domain": "shop",
+      "description": "Directly update product pricing, selling price (shop_items.price), cost price (shop_items.cost_price), markup percentage, MRP, or discounts for an existing item by SKU, ID, or name.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "description": "Item SKU, product name, or ID (e.g. '7PKFJ7I5ND', 'Apple Mac Mini', 'item_...')"
+          },
+          "selling_price": {
+            "type": "number",
+            "description": "New selling price (shop_items.price), optional."
+          },
+          "price": {
+            "type": "number",
+            "description": "Alias for selling_price, optional."
+          },
+          "cost_price": {
+            "type": "number",
+            "description": "New cost / purchase price (shop_items.cost_price), optional."
+          },
+          "markup_pct": {
+            "type": "number",
+            "description": "Markup percentage on cost_price to compute selling price, optional."
+          },
+          "mrp": {
+            "type": "number",
+            "description": "Maximum Retail Price (default_mrp), optional."
+          },
+          "discount_pct": {
+            "type": "number",
+            "description": "Default discount percentage, optional."
+          }
+        },
+        "required": [
+          "sku"
+        ]
+      }
+    },
+    {
+      "name": "inventory_add_stock",
+      "domain": "shop",
+      "description": "Add or adjust stock quantity for a SKU, product name, or item ID. Use for restocks, counts, or corrections.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "description": "Item SKU, product name, or identifier (e.g. 'Apple Mac Mini', '2B4FYFAVIO')"
+          },
+          "quantity_delta": {
+            "type": "number",
+            "description": "Positive to add stock, negative to remove."
+          },
+          "movement_type": {
+            "type": "string",
+            "enum": [
+              "purchase",
+              "adjustment"
+            ],
+            "description": "Type of movement: 'purchase' for vendor restock or 'adjustment' for manual count/correction (default: 'adjustment')."
+          },
+          "unit_cost": {
+            "type": "number",
+            "description": "Unit purchase cost if applicable."
+          },
+          "vendor_name": {
+            "type": "string",
+            "description": "Vendor name if this is a purchase."
+          },
+          "invoice_number": {
+            "type": "string",
+            "description": "Invoice reference number if applicable."
+          },
+          "location": {
+            "type": "string",
+            "description": "Optional warehouse name or location tag."
+          }
+        },
+        "required": [
+          "sku",
+          "quantity_delta"
+        ]
+      }
+    },
+    {
+      "name": "inventory_get_levels",
+      "domain": "shop",
+      "description": "Look up current stock levels, optionally filtered by SKU or category.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "description": "Optional SKU or product name to query specific item balance."
+          },
+          "category": {
+            "type": "string",
+            "description": "Optional category name filter."
+          }
+        }
+      }
+    },
+    {
+      "name": "invoice_create",
+      "domain": "shop",
+      "description": "Create and draft a customer sales invoice in the shop billing system.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer_name": {
+            "type": "string",
+            "description": "Customer name or company name"
+          },
+          "line_items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "number"
+                },
+                "unit_price": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "description",
+                "quantity",
+                "unit_price"
+              ]
+            }
+          },
+          "due_date": {
+            "type": "string",
+            "description": "Due date in YYYY-MM-DD format"
+          }
+        },
+        "required": [
+          "customer_name",
+          "line_items"
+        ]
+      }
+    },
+    {
+      "name": "invoice_send",
+      "domain": "shop",
+      "description": "Mark a sales invoice as issued and ready for customer dispatch. For recurring or scheduled work, call automation_create; do not schedule this yourself.",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "description": "Invoice document ID or invoice number (e.g. 'doc_...' or 'INV-0001')"
+          },
+          "recipient_email": {
+            "type": "string",
+            "description": "Customer email to send the invoice notification to"
+          }
+        },
+        "required": [
+          "invoice_id"
+        ]
+      }
+    },
+    {
+      "name": "shop_create_new_bill",
+      "domain": "shop",
+      "description": "Create a new customer sale bill / sales invoice from natural-language or handwritten-bill input. Resolves or auto-creates items, records stock ledger movements (sale), and writes a SAL-NNNN document.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer_name": {
+            "type": "string",
+            "description": "Customer name, company, or 'Counter Sale' for walk-in (optional)."
+          },
+          "customer_id": {
+            "type": "string",
+            "description": "Existing customer ID if known (optional)."
+          },
+          "bill_date": {
+            "type": "string",
+            "description": "Bill date in YYYY-MM-DD or human format (optional, defaults to today)."
+          },
+          "payment_status": {
+            "type": "string",
+            "enum": [
+              "paid",
+              "due",
+              "credit"
+            ],
+            "description": "Payment status: 'paid', 'due'. Default: 'paid'."
+          },
+          "payment_method": {
+            "type": "string",
+            "description": "Payment method: 'cash', 'upi', 'bank_transfer', 'credit'. Default: 'cash'."
+          },
+          "bill_discount_pct": {
+            "type": "number",
+            "description": "Optional bill-level discount % applied to total."
+          },
+          "bill_discount_amt": {
+            "type": "number",
+            "description": "Optional flat bill discount amount."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional bill notes or remarks."
+          },
+          "line_items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "description": "Product name, SKU, or ID (e.g. 'Tellzy 40 Tab', 'URISPAS TAB')."
+                },
+                "qty": {
+                  "type": "number",
+                  "description": "Quantity to bill (e.g. 5, 10)."
+                },
+                "price": {
+                  "type": "number",
+                  "description": "Custom unit selling price."
+                },
+                "unit_price": {
+                  "type": "number",
+                  "description": "Alias for price."
+                },
+                "rate": {
+                  "type": "number",
+                  "description": "Alias for price."
+                },
+                "discount_pct": {
+                  "type": "number",
+                  "description": "Line-level discount %."
+                },
+                "tax": {
+                  "type": "number",
+                  "description": "GST / Tax % for this line."
+                },
+                "mrp": {
+                  "type": "number",
+                  "description": "MRP for this item, optional."
+                },
+                "sku": {
+                  "type": "string",
+                  "description": "Explicit SKU code if provided."
+                }
+              },
+              "required": [
+                "item",
+                "qty"
+              ]
+            },
+            "description": "List of items on this bill."
+          }
+        },
+        "required": [
+          "line_items"
+        ]
+      }
+    },
+    {
+      "name": "contact_create",
+      "domain": "crm",
+      "description": "Create a new contact or lead in the CRM.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Full name of the contact"
+          },
+          "email": {
+            "type": "string",
+            "description": "Email address"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Phone number"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "contact_update",
+      "domain": "crm",
+      "description": "Update fields on an existing CRM contact.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email address"
+          },
+          "fields": {
+            "type": "object",
+            "description": "Partial fields to update, e.g. { \"email\": \"...\", \"phone\": \"...\", \"company\": \"...\" }"
+          }
+        },
+        "required": [
+          "contact_id",
+          "fields"
+        ]
+      }
+    },
+    {
+      "name": "crm_search_contacts",
+      "domain": "crm",
+      "description": "Search CRM contacts by name, email, company, tag, status, or last-contacted timestamp range.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "Free-text search across name, email, or company"
+          },
+          "email": {
+            "type": "string",
+            "description": "Filter by email substring"
+          },
+          "company": {
+            "type": "string",
+            "description": "Filter by company substring"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Filter by tag name"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "lead",
+              "prospect",
+              "customer",
+              "churned"
+            ],
+            "description": "Lifecycle status filter"
+          },
+          "last_contacted_before": {
+            "type": "string",
+            "description": "Unix timestamp or YYYY-MM-DD"
+          },
+          "last_contacted_after": {
+            "type": "string",
+            "description": "Unix timestamp or YYYY-MM-DD"
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max contacts to return (default 20, max 50)"
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_get_contact",
+      "domain": "crm",
+      "description": "Get full contact context: profile, deals, recent activities, notes, open tasks, linked shop customer/vendor, recent Inbox threads, and open invoices.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID, email, or full name"
+          },
+          "email": {
+            "type": "string",
+            "description": "Alternative email lookup if contact_id is omitted"
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_list_deals",
+      "domain": "crm",
+      "description": "List CRM pipeline deals, optionally filtered by contact, stage, or open_only.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Optional contact ID filter"
+          },
+          "stage": {
+            "type": "string",
+            "description": "Optional pipeline stage filter"
+          },
+          "open_only": {
+            "type": "boolean",
+            "description": "Exclude won/lost deals when true"
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max deals to return (default 25, max 50)"
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_get_deal",
+      "domain": "crm",
+      "description": "Get a single deal with its linked activities and proposals.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "description": "Deal ID"
+          }
+        },
+        "required": [
+          "deal_id"
+        ]
+      }
+    },
+    {
+      "name": "crm_list_tasks",
+      "domain": "crm",
+      "description": "List CRM follow-up tasks (due, overdue, or by contact).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "done",
+              "all"
+            ],
+            "description": "Task status filter (default 'open')"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "Optional contact ID filter"
+          },
+          "overdue_only": {
+            "type": "boolean",
+            "description": "Only tasks past due_at"
+          },
+          "due_before": {
+            "type": "string",
+            "description": "Unix timestamp or YYYY-MM-DD"
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max tasks to return (default 25)"
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_list_stale",
+      "domain": "crm",
+      "description": "List contacts and open deals that have gone quiet (no activity for N days, default 14).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "Silence threshold in days (defaults to crm.stale_days or 14)"
+          },
+          "include_deals": {
+            "type": "boolean",
+            "description": "Include stale open deals (default true)"
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max rows per list (default 20)"
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_get_client_billing",
+      "domain": "crm",
+      "description": "Read-only client billing summary across crm_invoices, crm_proposals, and linked shop_documents.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "email": {
+            "type": "string",
+            "description": "Alternative email lookup"
+          }
+        }
+      }
+    },
+    {
+      "name": "crm_log_activity",
+      "domain": "crm",
+      "description": "Log an activity summary (email, call, meeting, note, dm) on a contact timeline attributed author='agent'. Never stores raw email bodies.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "Optional deal ID"
+          },
+          "activity_type": {
+            "type": "string",
+            "enum": [
+              "email",
+              "call",
+              "meeting",
+              "note",
+              "dm",
+              "task_done",
+              "agent_action"
+            ]
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "inbound",
+              "outbound"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "description": "Short subject or headline"
+          },
+          "summary": {
+            "type": "string",
+            "description": "Short summary (capped at 1000 chars)"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "Optional outcome"
+          },
+          "source_thread_id": {
+            "type": "string",
+            "description": "Optional Inbox thread ID"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Optional dedupe key"
+          }
+        },
+        "required": [
+          "contact_id"
+        ]
+      }
+    },
+    {
+      "name": "crm_add_note",
+      "domain": "crm",
+      "description": "Add a CRM note on a contact (and optionally a deal).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "Optional deal ID"
+          },
+          "body": {
+            "type": "string",
+            "description": "Note content"
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "Pin note to top (default false)"
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Optional dedupe key"
+          }
+        },
+        "required": [
+          "contact_id",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "crm_create_task",
+      "domain": "crm",
+      "description": "Create a follow-up task in crm_tasks.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Task title"
+          },
+          "contact_id": {
+            "type": "string",
+            "description": "Optional contact ID or email"
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "Optional deal ID"
+          },
+          "description": {
+            "type": "string",
+            "description": "Task details"
+          },
+          "due_at": {
+            "type": "string",
+            "description": "Due date (YYYY-MM-DD or Unix timestamp)"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Optional dedupe key"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "crm_add_tag",
+      "domain": "crm",
+      "description": "Append a tag to a CRM contact idempotently.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "tag": {
+            "type": "string",
+            "description": "Tag name to add"
+          }
+        },
+        "required": [
+          "contact_id",
+          "tag"
+        ]
+      }
+    },
+    {
+      "name": "crm_create_contact_from_mail",
+      "domain": "crm",
+      "description": "Propose creating a new CRM contact from an Inbox sender. Queues an approval item for the human instead of auto-creating.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Sender email address"
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name"
+          },
+          "company": {
+            "type": "string",
+            "description": "Optional company name"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Source Inbox thread ID"
+          },
+          "reason": {
+            "type": "string",
+            "description": "One-line context why this contact should be added"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "email"
+        ]
+      }
+    },
+    {
+      "name": "crm_propose_deal",
+      "domain": "crm",
+      "description": "Propose a new pipeline deal for human approval (does not create the deal until approved).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "title": {
+            "type": "string",
+            "description": "Deal title"
+          },
+          "value_cents": {
+            "type": "number",
+            "description": "Deal value in minor units (cents)"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency code (default 'usd')"
+          },
+          "stage": {
+            "type": "string",
+            "description": "Initial stage (default 'new')"
+          },
+          "expected_close_at": {
+            "type": "string",
+            "description": "Expected close date (YYYY-MM-DD or Unix timestamp)"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Deal context"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this deal is proposed"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "contact_id",
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "crm_update_deal_stage",
+      "domain": "crm",
+      "description": "Propose moving a deal to a new pipeline stage (queued for human approval).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "deal_id": {
+            "type": "string",
+            "description": "Deal ID"
+          },
+          "stage": {
+            "type": "string",
+            "description": "Target stage"
+          },
+          "lost_reason": {
+            "type": "string",
+            "description": "Required when stage is 'lost'"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the stage change is proposed"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "deal_id",
+          "stage"
+        ]
+      }
+    },
+    {
+      "name": "crm_merge_contacts",
+      "domain": "crm",
+      "description": "Propose merging a duplicate contact into a primary contact (queued for human approval).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "primary_contact_id": {
+            "type": "string",
+            "description": "Contact ID to keep"
+          },
+          "duplicate_contact_id": {
+            "type": "string",
+            "description": "Duplicate contact ID to archive and merge"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why these are duplicates"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "primary_contact_id",
+          "duplicate_contact_id"
+        ]
+      }
+    },
+    {
+      "name": "crm_create_proposal_draft",
+      "domain": "crm",
+      "description": "Propose creating a client proposal draft in crm_proposals (queued for human approval).",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "deal_id": {
+            "type": "string",
+            "description": "Optional deal ID"
+          },
+          "title": {
+            "type": "string",
+            "description": "Proposal title"
+          },
+          "body": {
+            "type": "string",
+            "description": "Proposal body text or HTML"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Short summary"
+          },
+          "payment_amount_cents": {
+            "type": "number",
+            "description": "Optional payment amount in cents"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency code (default 'usd')"
+          },
+          "expires_days": {
+            "type": "number",
+            "description": "Days until expiry (default 14)"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Context for approval queue"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "contact_id",
+          "title",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "crm_draft_followup",
+      "domain": "crm",
+      "description": "Save an email follow-up draft for a contact in Inbox (author='agent', send_status='draft'). Never sends email. For recurring or scheduled work, call automation_create; do not schedule this yourself.",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Optional existing Inbox thread ID"
+          },
+          "mailbox_id": {
+            "type": "string",
+            "description": "Optional Inbox mailbox ID"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Email subject"
+          },
+          "body": {
+            "type": "string",
+            "description": "Draft email body"
+          },
+          "goal": {
+            "type": "string",
+            "description": "Goal/topic if body is generated"
+          }
+        },
+        "required": [
+          "contact_id"
+        ]
+      }
+    },
+    {
+      "name": "crm_draft_payment_chase",
+      "domain": "crm",
+      "description": "Save an unpaid/overdue invoice payment reminder draft in Inbox (author='agent', send_status='draft'). Never sends email. For recurring or scheduled work, call automation_create; do not schedule this yourself.",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "invoice_id": {
+            "type": "string",
+            "description": "Optional invoice ID or number"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "Optional Inbox thread ID"
+          },
+          "mailbox_id": {
+            "type": "string",
+            "description": "Optional Inbox mailbox ID"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Optional custom subject"
+          },
+          "body": {
+            "type": "string",
+            "description": "Optional custom body"
+          }
+        },
+        "required": [
+          "contact_id"
+        ]
+      }
+    },
+    {
+      "name": "crm_list_stages",
+      "domain": "crm",
+      "description": "List configured CRM deal pipeline stages.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "crm_set_stages",
+      "domain": "crm",
+      "description": "Configure the CRM deal pipeline stages in settings.pipeline_stages.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ordered stage names"
+          }
+        },
+        "required": [
+          "stages"
+        ]
+      }
+    },
+    {
+      "name": "crm_create_group",
+      "domain": "crm",
+      "description": "Create a named CRM contact group (e.g. Clients, VIP, Retainers).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Group name"
+          },
+          "icon": {
+            "type": "string",
+            "description": "Optional emoji/icon"
+          },
+          "color": {
+            "type": "string",
+            "description": "Optional hex color"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "crm_add_to_group",
+      "domain": "crm",
+      "description": "Add a CRM contact to a contact group.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "description": "Contact ID or email"
+          },
+          "group_id": {
+            "type": "string",
+            "description": "Group ID or name"
+          },
+          "group_name": {
+            "type": "string",
+            "description": "Alternative group name"
+          }
+        },
+        "required": [
+          "contact_id"
+        ]
+      }
+    },
+    {
+      "name": "crm_create_template",
+      "domain": "crm",
+      "description": "Create a reusable outreach or follow-up template in crm_templates.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Template name"
+          },
+          "template_type": {
+            "type": "string",
+            "enum": [
+              "email",
+              "dm",
+              "follow_up",
+              "proposal"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "description": "Subject template"
+          },
+          "body": {
+            "type": "string",
+            "description": "Body template"
+          },
+          "platform": {
+            "type": "string",
+            "description": "Optional platform"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "blog_post_create",
+      "domain": "content",
+      "description": "Create or publish a rich HTML blog post, newsletter, docs article, guide, or custom CMS entry. Clean semantic HTML body in body_html.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Title of the blog post, newsletter, doc, or guide"
+          },
+          "body_html": {
+            "type": "string",
+            "description": "Clean semantic HTML body supporting all blocks (<h2>, <h3>, <p>, lists, taskList, tables, pre data-filename, info-card, steps, accordion-group, kbd, images, video embeds). NEVER Markdown or <h1>."
+          },
+          "content_type": {
+            "type": "string",
+            "description": "Target hub slug: 'blog' (default), 'n' (newsletter), 'docs', 'guides', or custom CMS slug."
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional target CMS UUID."
+          },
+          "collection": {
+            "type": "string",
+            "description": "Collection name, slug, or ID for Docs/Guides."
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional custom URL slug."
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "1-2 sentence teaser summary."
+          },
+          "ai_summary": {
+            "type": "string",
+            "description": "Concise TL;DR summary."
+          },
+          "hero_image_url": {
+            "type": "string",
+            "description": "Optional cover/hero image URL."
+          },
+          "media_id": {
+            "type": "string",
+            "description": "Optional Media Library item ID."
+          },
+          "cta_button_text": {
+            "type": "string",
+            "description": "Optional CTA button label."
+          },
+          "cta_button_url": {
+            "type": "string",
+            "description": "Optional CTA button URL."
+          },
+          "additional_details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "seo_title": {
+            "type": "string",
+            "description": "Optional SEO meta title."
+          },
+          "seo_description": {
+            "type": "string",
+            "description": "Optional SEO meta description."
+          },
+          "seo_keywords": {
+            "type": "string",
+            "description": "Optional SEO keywords."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "publish",
+              "published"
+            ],
+            "default": "draft"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Publish immediately (true) or draft (false)."
+          },
+          "hidden": {
+            "type": "boolean",
+            "default": false
+          },
+          "hide_author": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "title",
+          "body_html"
+        ]
+      }
+    },
+    {
+      "name": "content_list",
+      "domain": "content",
+      "description": "List existing blog posts, newsletters, docs, guides, and custom hub entries for the active profile.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "description": "Optional hub slug filter (e.g. 'blog', 'n', 'docs', 'guides')."
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional target CMS UUID filter."
+          },
+          "published_only": {
+            "type": "boolean",
+            "description": "If true, return only published entries.",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum rows to return (default 30, max 100)."
+          }
+        }
+      }
+    },
+    {
+      "name": "content_get",
+      "domain": "content",
+      "description": "Fetch full HTML content and metadata for an existing blog post, newsletter, doc, guide, or custom hub entry by ID or slug.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_id_or_slug": {
+            "type": "string",
+            "description": "Content ID (e.g. 'post_...') or URL slug."
+          },
+          "content_type": {
+            "type": "string",
+            "description": "Optional hub slug filter."
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional target CMS UUID filter."
+          }
+        },
+        "required": [
+          "content_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "content_update",
+      "domain": "content",
+      "description": "Update an existing blog post, newsletter, doc, guide, or custom hub entry (HTML body, title, slug, collection, publish status, CTA, SEO).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_id_or_slug": {
+            "type": "string",
+            "description": "Target content ID or URL slug."
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "body_html": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "excerpt": {
+            "type": "string"
+          },
+          "ai_summary": {
+            "type": "string"
+          },
+          "hero_image_url": {
+            "type": "string"
+          },
+          "cta_button_text": {
+            "type": "string"
+          },
+          "cta_button_url": {
+            "type": "string"
+          },
+          "seo_title": {
+            "type": "string"
+          },
+          "seo_description": {
+            "type": "string"
+          },
+          "seo_keywords": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "publish",
+              "published"
+            ]
+          },
+          "published": {
+            "type": "boolean"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "hide_author": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "content_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "page_create",
+      "domain": "pages",
+      "description": "Create a complete website page or landing page with title, slug, and visual sections. Use native sections by default (sc_navbar, sc_hero, sc_use_cases, sc_workspace, sc_under_the_hood, sc_footer, hero_section, pricing, faq, text). For custom HTML/CSS blocks, use component_create first and pass { \"type\": \"custom\", \"component_id\": id }.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Website page title (e.g. 'Home', 'About Us', 'Pricing', 'Services')"
+          },
+          "slug": {
+            "type": "string",
+            "description": "URL slug for the page (e.g. 'home', 'about', 'pricing'), optional"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "Short summary or meta excerpt for the page, optional"
+          },
+          "sections": {
+            "type": "array",
+            "description": "List of visual section blocks. Common types & data schemas:\n- sc_navbar: { brandName, brandLogoUrl, links: [{label, url}], ctaText, ctaUrl, loginText, loginUrl, bgColor, isSticky }\n- sc_hero: { title, subtitle, primaryButtonText, primaryButtonUrl, secondaryButtonText, secondaryButtonUrl, noteText, githubRepo, bgColor }\n- sc_use_cases: { badgeText, title, subtitle, pillText, tabs: [{id, icon, title, eyebrow, subtitle, headline, body, code}], bgColor }\n- sc_workspace: { badgeText, title, subtitle, stats: [{value, label, description}], overviewTitle, overviewIcon, overviewSubtitle, tabs: [{id, title, subtitle, breadcrumb, code}], bgColor }\n- sc_under_the_hood: { badgeText, title, stats: [{value, label, description}], overviewTitle, overviewIcon, overviewSubtitle, tabs: [{id, title, subtitle, breadcrumb, code}], bgColor }\n- sc_footer: { brandName, brandLogoUrl, brandUrl, tagline, statusText, statusDotColor, columns: [{title, links: [{label, url}]}], copyright, githubUrl, twitterUrl, discordUrl, bgColor }\n- hero_section: { logoUrl, text1, text2, heading, text3, mediaUrl, text4, bgColor, highlightBoxColor }\n- pricing: { title, description, plans: [{offer, title, description, scarcity, price, sale_price, price_text, features: [{key, value}], cta_text, cta_url}], bgColor }\n- faq: { title, description, items: [{question, answer}], bgColor }\n- testimonials: { title, description, items: [{name, role, platform, url, quote, avatar_url, rating}], bgColor }\n- cta_section: { title, h3, description, richtext, buttonText, buttonUrl, bgColor }\n- text: { title, description, htmlContent, bgColor }\n- custom: { component_id: 'comp_...' } (must reference a component created via component_create)",
+            "items": {
+              "type": "object"
+            }
+          },
+          "content": {
+            "type": "string",
+            "description": "Fallback text or markdown if sections is not provided, optional"
+          },
+          "faq": {
+            "type": "array",
+            "description": "Optional FAQ list [{ 'question': '...', 'answer': '...' }]",
+            "items": {
+              "type": "object"
+            }
+          },
+          "seo_title": {
+            "type": "string",
+            "description": "SEO page title, optional"
+          },
+          "seo_description": {
+            "type": "string",
+            "description": "SEO meta description, optional"
+          },
+          "seo_og_image": {
+            "type": "string",
+            "description": "OpenGraph image URL, optional"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Whether to publish immediately (defaults to false for draft)",
+            "default": false
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "page_get",
+      "domain": "pages",
+      "description": "Fetch a website page and all its visual sections, faq, and metadata by page ID or slug.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_id_or_slug": {
+            "type": "string",
+            "description": "Page ID or slug (e.g. 'about', 'pricing', 'page_xyz')"
+          }
+        },
+        "required": [
+          "page_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "page_update",
+      "domain": "pages",
+      "description": "Update an existing website page's visual sections, title, slug, excerpt, FAQ, SEO metadata, or published status.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_id_or_slug": {
+            "type": "string",
+            "description": "Page ID or slug (e.g. 'about', 'pricing', 'page_xyz')"
+          },
+          "title": {
+            "type": "string",
+            "description": "New website page title, optional"
+          },
+          "slug": {
+            "type": "string",
+            "description": "New URL slug, optional"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "New excerpt or summary, optional"
+          },
+          "sections": {
+            "type": "array",
+            "description": "Updated list of section blocks (see page_create for section schemas)",
+            "items": {
+              "type": "object"
+            }
+          },
+          "faq": {
+            "type": "array",
+            "description": "Updated FAQ items, optional",
+            "items": {
+              "type": "object"
+            }
+          },
+          "published": {
+            "type": "boolean",
+            "description": "Publish (true) or draft (false) status, optional"
+          },
+          "seo_title": {
+            "type": "string",
+            "description": "Updated SEO title, optional"
+          },
+          "seo_description": {
+            "type": "string",
+            "description": "Updated SEO description, optional"
+          },
+          "seo_og_image": {
+            "type": "string",
+            "description": "Updated OpenGraph image URL, optional"
+          }
+        },
+        "required": [
+          "page_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "page_publish",
+      "domain": "pages",
+      "description": "Toggle published or draft status for a website page by ID or slug.",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "page_id_or_slug": {
+            "type": "string",
+            "description": "Page ID or slug (e.g. 'about', 'page_xyz')"
+          },
+          "published": {
+            "type": "boolean",
+            "description": "True to publish, false to unpublish/draft (defaults to true)",
+            "default": true
+          }
+        },
+        "required": [
+          "page_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "page_list",
+      "domain": "pages",
+      "description": "List all website pages, URLs, slugs, and publication statuses for the profile.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "published_only": {
+            "type": "boolean",
+            "description": "Filter to only show published pages, optional"
+          }
+        }
+      }
+    },
+    {
+      "name": "component_create",
+      "domain": "pages",
+      "description": "Create a bespoke custom HTML/CSS/JS section component saved in user_components. To make it editable in the Visual Builder, every text element must have `contenteditable=\"true\"` and `data-field=\"fieldName\"`, and buttons/images should have `data-element-type=\"button|image|link\"`. Include `schema` with field types ('text', 'textarea', 'url', 'color', 'image') for full editing in the Section Editor slideover.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Component name (e.g. 'ROI Profit Calculator', 'Interactive Timeline', 'Hero Banner')"
+          },
+          "html": {
+            "type": "string",
+            "description": "Complete HTML markup. MUST include `contenteditable=\"true\"` and `data-field=\"...\"` on text elements, and `data-element-type=\"...\"` on interactive elements so they can be edited inline in the Visual Builder."
+          },
+          "css": {
+            "type": "string",
+            "description": "Scoped CSS styles for the component (e.g. `.comp-name { ... }`), optional"
+          },
+          "js": {
+            "type": "string",
+            "description": "Client-side JavaScript interaction logic, optional"
+          },
+          "ts": {
+            "type": "string",
+            "description": "TypeScript / TSX component source if maintaining a Qwik or React component definition, optional"
+          },
+          "schema": {
+            "type": "array",
+            "description": "Form fields for the Section Editor slideover. REQUIRED for full field editing. Array of objects: [{ name: 'title', label: 'Headline', type: 'text' }, { name: 'primaryBtnUrl', label: 'Button URL', type: 'url' }, { name: 'bgColor', label: 'Background Color', type: 'color' }, { name: 'textColor', label: 'Text Color', type: 'color' }]. Supported types: 'text', 'textarea', 'color', 'url', 'image', 'select'.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "textarea",
+                    "color",
+                    "url",
+                    "image",
+                    "select",
+                    "boolean"
+                  ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "label",
+                "type"
+              ]
+            }
+          },
+          "collection": {
+            "type": "string",
+            "description": "Category or collection name (e.g. 'Hero', 'Marketing', 'Widgets', 'Custom'), default 'Custom'"
+          }
+        },
+        "required": [
+          "name",
+          "html"
+        ]
+      }
+    },
+    {
+      "name": "component_list",
+      "domain": "pages",
+      "description": "List all custom components stored in user_components for the profile.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string",
+            "description": "Optional collection filter, optional"
+          }
+        }
+      }
+    },
+    {
+      "name": "component_get",
+      "domain": "pages",
+      "description": "Fetch a custom component by its ID with full HTML, CSS, and JS source.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "component_id": {
+            "type": "string",
+            "description": "Component ID (e.g. 'comp_xyz')"
+          }
+        },
+        "required": [
+          "component_id"
+        ]
+      }
+    },
+    {
+      "name": "page_get_section_schema",
+      "domain": "pages",
+      "description": "Inspect JSON schema, data fields, and reference HTML/CSS blueprints for native sections. MANDATORY before designing a custom component: inspect blueprints from the MATCHING native category ('category: \"Content\"' for FAQs/text, 'category: \"Conversion\"' for pricing/CTA, 'category: \"Hero\"' for hero headers, 'category: \"Features\"' for feature tabs/grids, 'category: \"Showcase\"' for split previews, 'category: \"Social Proof\"' for testimonials). Also supports specific 'section_types' or 'theme'.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "PRIMARY FILTER: Section category to inspect blueprints for ('Hero', 'Features', 'Conversion', 'Content', 'Social Proof', 'Showcase', 'Navigation', 'Footer', or 'list' to see all categories). Returns all native sections in that category."
+          },
+          "section_type": {
+            "type": "string",
+            "description": "Specific section type (e.g. 'sc_hero', 'pricing', 'faq'), comma-separated types, or theme discovery ('themes')."
+          },
+          "section_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Array of specific section types to inspect simultaneously (e.g. ['sc_hero', 'hero_section'])."
+          },
+          "theme": {
+            "type": "string",
+            "description": "Theme name filter (e.g. 'superconsole', 'classic', 'nike', 'tesla', or 'list' to discover all themes)."
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max number of sections to return (e.g. 5). Defaults to returning all matching sections."
+          }
+        }
+      }
+    },
+    {
+      "name": "domain_list_expiring",
+      "domain": "domains",
+      "description": "List tracked domains from my_domains that are expired or expiring within N days (defaults to 30 days). Returns days left, registrar, auto-renew status, renewal price, and notes.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "number",
+            "description": "Lookahead horizon in days (e.g. 7, 30, 60). Defaults to 30."
+          }
+        }
+      }
+    },
+    {
+      "name": "domain_set_agent_notes",
+      "domain": "domains",
+      "description": "Record agent analysis, recommendation, or renewal reminders into agent_notes on a domain without overwriting user notes.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Domain row ID or domain name (e.g. 'dom_xyz' or 'example.com')"
+          },
+          "text": {
+            "type": "string",
+            "description": "Agent analysis or notes to save"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_set_category",
+      "domain": "inbox",
+      "description": "Classify an email thread into a named category bucket (e.g. 'billing', 'support', 'sales', 'spam').",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID to classify (e.g. th_...)"
+          },
+          "category": {
+            "type": "string",
+            "description": "Category label to apply (e.g. 'billing', 'support', 'sales')"
+          }
+        },
+        "required": [
+          "thread_id",
+          "category"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_set_state",
+      "domain": "inbox",
+      "description": "Transition an email thread Reply Zero state ('none', 'needs_reply', 'awaiting', 'done', or 'snoozed' with optional snoozed_until).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID (e.g. th_...)"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "needs_reply",
+              "awaiting",
+              "done",
+              "snoozed"
+            ],
+            "description": "New thread state"
+          },
+          "snoozed_until": {
+            "type": "integer",
+            "description": "Optional Unix timestamp (seconds) when state=snoozed"
+          }
+        },
+        "required": [
+          "thread_id",
+          "state"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_add_label",
+      "domain": "inbox",
+      "description": "Append a label tag to a thread's labels_json array.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID"
+          },
+          "label": {
+            "type": "string",
+            "description": "Label to add (e.g. 'vip', 'follow-up')"
+          }
+        },
+        "required": [
+          "thread_id",
+          "label"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_link_entity",
+      "domain": "inbox",
+      "description": "Link an email thread to a CRM entity ('customer', 'vendor', or 'contact').",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID"
+          },
+          "entity_type": {
+            "type": "string",
+            "enum": [
+              "customer",
+              "vendor",
+              "contact"
+            ],
+            "description": "Entity type"
+          },
+          "entity_id": {
+            "type": "string",
+            "description": "Entity ID (e.g. ct_...)"
+          }
+        },
+        "required": [
+          "thread_id",
+          "entity_type",
+          "entity_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_draft_reply",
+      "domain": "inbox",
+      "description": "Draft an outbound email reply stored with author='agent' and send_status='draft'. Refuses held/suspicious threads.",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID to reply to"
+          },
+          "mailbox_id": {
+            "type": "string",
+            "description": "Mailbox ID to send from"
+          },
+          "body": {
+            "type": "string",
+            "description": "Email body plain text"
+          },
+          "body_html": {
+            "type": "string",
+            "description": "Optional HTML body"
+          },
+          "subject": {
+            "type": "string",
+            "description": "Email subject line (default: 'Re: <thread subject>')"
+          },
+          "to_addrs": {
+            "type": "string",
+            "description": "Optional recipient addresses (comma-separated or JSON array)"
+          }
+        },
+        "required": [
+          "thread_id",
+          "mailbox_id",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_schedule_send",
+      "domain": "inbox",
+      "description": "Schedule an outbound draft message at a future Unix timestamp (approval-gated on general mailboxes).",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "Draft message ID"
+          },
+          "send_after": {
+            "type": "integer",
+            "description": "Unix timestamp (seconds) when to send"
+          }
+        },
+        "required": [
+          "message_id",
+          "send_after"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_archive",
+      "domain": "inbox",
+      "description": "Archive an email thread — sets state='done' and strips 'INBOX' from labels_json.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID to archive"
+          }
+        },
+        "required": [
+          "thread_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_extract_verification_code",
+      "domain": "inbox",
+      "description": "Extract an OTP, PIN, or verification code from the latest inbound message in a thread.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "description": "Thread ID to scan for verification codes"
+          }
+        },
+        "required": [
+          "thread_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_save_attachments",
+      "domain": "inbox",
+      "description": "Inspect and record attachment metadata on a message (verifying storage='r2' or 'provider' without violating schema checks).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "Message ID whose attachments should be recorded"
+          }
+        },
+        "required": [
+          "message_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_list_mailboxes",
+      "domain": "inbox",
+      "description": "List mailboxes in Inbox (id, address, kind, purpose, agent_access, outbound_policy, daily_send_cap).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "include_inactive": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "inbox_tool_search_threads",
+      "domain": "inbox",
+      "description": "Search Inbox threads with filters; wraps untrusted fields in <untrusted_email_data>.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "mailbox_id": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string",
+            "enum": [
+              "inbox",
+              "sent",
+              "drafts",
+              "spam",
+              "trash",
+              "all"
+            ]
+          },
+          "category": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "needs_reply",
+              "awaiting",
+              "done",
+              "snoozed"
+            ]
+          },
+          "is_unread": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "sender_email": {
+            "type": "string"
+          },
+          "contact_id": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "inbox_tool_get_thread",
+      "domain": "inbox",
+      "description": "Read a thread, linked CRM contact, and messages wrapped in <untrusted_email_data> (redacts blocked messages).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_list_drafts",
+      "domain": "inbox",
+      "description": "List outbound draft and scheduled messages across Inbox.",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "inbox_tool_list_held",
+      "domain": "inbox",
+      "description": "List inbound messages held by security screening (suspicious/blocked).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "inbox_tool_list_rules",
+      "domain": "inbox",
+      "description": "List Inbox automation rules and address allow/block rules.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "inbox_tool_get_digest",
+      "domain": "inbox",
+      "description": "Get compact Inbox digest counts and top needs_reply threads.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "inbox_tool_remove_label",
+      "domain": "inbox",
+      "description": "Remove a label from a thread.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "label"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_mark_read",
+      "domain": "inbox",
+      "description": "Mark a thread read (is_unread=0) or unread (is_unread=1).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          },
+          "is_unread": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          }
+        },
+        "required": [
+          "thread_id",
+          "is_unread"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_snooze",
+      "domain": "inbox",
+      "description": "Snooze a thread until a Unix timestamp (sets state='snoozed').",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          },
+          "snoozed_until": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id",
+          "snoozed_until"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_save_summary",
+      "domain": "inbox",
+      "description": "Save a concise agent summary on inbox_threads.agent_summary.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "thread_id": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread_id",
+          "summary"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_compose_draft",
+      "domain": "inbox",
+      "description": "Create a brand-new thread and outbound draft email.",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "mailbox_id": {
+            "type": "string"
+          },
+          "to_addrs": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "body_html": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mailbox_id",
+          "to_addrs",
+          "subject",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_propose_send",
+      "domain": "inbox",
+      "description": "Propose sending a draft (queues human approval on general mailboxes).",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_create_rule",
+      "domain": "inbox",
+      "description": "Create an enabled Inbox automation rule in inbox_rules.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "prompt": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mailbox_id": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_add_address_rule",
+      "domain": "inbox",
+      "description": "Add an inbound/outbound email/domain allow or block rule.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "in",
+              "out"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "block"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "policy",
+              "bounce",
+              "complaint"
+            ]
+          },
+          "mailbox_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern",
+          "direction",
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_release_held",
+      "domain": "inbox",
+      "description": "Request releasing a suspicious/blocked message (approval-gated unless approved=true).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string"
+          },
+          "approved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "message_id"
+        ]
+      }
+    },
+    {
+      "name": "inbox_tool_create_mailbox",
+      "domain": "inbox",
+      "description": "Interactive chat only: create a mailbox using an existing connected integration (approval-gated for send_auto or DNS changes).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hosted",
+              "gmail",
+              "outlook"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "general",
+              "agent"
+            ]
+          },
+          "agent_access": {
+            "type": "string",
+            "enum": [
+              "none",
+              "triage",
+              "draft",
+              "send_auto"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "connection_id": {
+            "type": "string"
+          },
+          "send_provider": {
+            "type": "string",
+            "enum": [
+              "provider",
+              "ses",
+              "cf_email",
+              "smtp"
+            ]
+          },
+          "setup_cf_routing": {
+            "type": "boolean"
+          },
+          "approved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_list_accounts",
+      "domain": "social",
+      "description": "List connected social media accounts, platform limits/media rules, and linked providers (Composio/Zernio).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "include_disconnected": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_list_posts",
+      "domain": "social",
+      "description": "List social posts for the active profile filtered by status, platform, account_id, approval_status, or source.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "scheduled",
+              "queued",
+              "publishing",
+              "published",
+              "failed"
+            ]
+          },
+          "platform": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "approval_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "auto_sent"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_get_post",
+      "domain": "social",
+      "description": "Get full details for one social post including cross-post group metadata and post analytics.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_list_queue",
+      "domain": "social",
+      "description": "List configured social queue time slots and upcoming scheduled/queued posts.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_list_conversations",
+      "domain": "social",
+      "description": "List social inbox conversations (DMs/comments/reviews). External text is wrapped in <untrusted_social_data> tags.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "archived",
+              "spam",
+              "snoozed",
+              "closed"
+            ]
+          },
+          "unread_only": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_get_conversation",
+      "domain": "social",
+      "description": "Read a social inbox conversation thread, its messages (wrapped in <untrusted_social_data>), and linked CRM contact.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "conversation_id"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_get_analytics",
+      "domain": "social",
+      "description": "Read social account aggregate analytics and top-performing recent posts over a day window (standalone MCP server reads DB only; in-app desktop tool auto-syncs first).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "sync": {
+            "type": "boolean",
+            "description": "In-app: auto-syncs before reading when stale (>15m) or unset; standalone TS MCP reads synced Turso DB only."
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_get_digest",
+      "domain": "social",
+      "description": "Get a grounded briefing of connected social accounts, pending approvals, unread inbox threads, and upcoming schedule.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_label_post",
+      "domain": "social",
+      "description": "Set, add, or remove labels on a social post without changing publish state.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "add_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_tag_conversation",
+      "domain": "social",
+      "description": "Update status, pin flag, snooze timestamp, or labels on a social inbox conversation.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "archived",
+              "spam",
+              "snoozed",
+              "closed"
+            ]
+          },
+          "is_pinned": {
+            "type": "boolean"
+          },
+          "snoozed_until": {
+            "type": "integer"
+          },
+          "add_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "remove_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "conversation_id"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_link_crm_contact",
+      "domain": "social",
+      "description": "Link a social conversation to an explicit crm_contact_id or exact normalized handle/email/phone match (never creates stub contacts).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "crm_contact_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_create_post_draft",
+      "domain": "social",
+      "description": "Create a local pending social post draft (never live-publishes). Enforces platform weighted character limits, Instagram/Snapchat media requirements, and excludes Reddit.",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "media_items": {
+            "description": "Image/video URL or array of URLs/{type,url}",
+            "type": [
+              "string",
+              "array"
+            ]
+          },
+          "scheduled_for": {
+            "type": "integer"
+          },
+          "group_id": {
+            "type": "string"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ai_label": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_repurpose",
+      "domain": "social",
+      "description": "Repurpose a CMS content post, shop item, or digital product into grouped platform-fit pending social drafts using brand_foundation voice and grounded media only.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "content",
+              "shop_item",
+              "product"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "target_account_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "target_platforms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "variants": {
+            "description": "Optional platform-specific text overrides keyed by platform or array of {platform, content}",
+            "type": [
+              "object",
+              "array"
+            ]
+          },
+          "scheduled_for": {
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_type",
+          "source_id"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_save_reply_draft",
+      "domain": "social",
+      "description": "Save a pending agent reply draft directly onto the target social_messages row (human approves/sends; never dispatches live).",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "conversation_id": {
+            "type": "string"
+          },
+          "draft_text": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "sentiment": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "neutral",
+              "negative",
+              "urgent"
+            ]
+          },
+          "suggested_action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "draft_text"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_propose_action",
+      "domain": "social",
+      "description": "Queue a non-draft human approval proposal in agent_tasks for creating a CRM lead from a social conversation or enabling a social_automations rule.",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "crm_lead",
+              "automation"
+            ]
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "idempotency_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "payload"
+        ]
+      }
+    },
+    {
+      "name": "social_tool_manage_queue_slot",
+      "domain": "social",
+      "description": "Create, update, toggle, or delete a recurring weekly queue slot in social_queue.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "upsert",
+              "delete"
+            ]
+          },
+          "slot_id": {
+            "type": "string"
+          },
+          "account_id": {
+            "type": "string"
+          },
+          "day_of_week": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "time_of_day": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_list_competitors",
+      "domain": "social",
+      "description": "List tracked competitor profiles and their recent posts (wraps external text in untrusted_social_data tags).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "competitor",
+              "inspiration",
+              "partner",
+              "client",
+              "influencer",
+              "watch"
+            ]
+          },
+          "include_posts": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_analyze_competitor",
+      "domain": "social",
+      "description": "Save AI analysis notes, niche, topic, hook, CTA, score (0-100), and bookmark flag onto a competitor or competitor post.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "competitor_id": {
+            "type": "string"
+          },
+          "competitor_post_id": {
+            "type": "string"
+          },
+          "analysis_notes": {
+            "type": "string"
+          },
+          "niche": {
+            "type": "string"
+          },
+          "ai_topic": {
+            "type": "string"
+          },
+          "ai_hook": {
+            "type": "string"
+          },
+          "ai_cta": {
+            "type": "string"
+          },
+          "ai_notes": {
+            "type": "string"
+          },
+          "ai_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "is_bookmarked": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_list_sequences",
+      "domain": "social",
+      "description": "List DM drip sequences (with steps & opt-out counts) and broadcasts for the active profile.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "include_steps": {
+            "type": "boolean"
+          },
+          "include_broadcasts": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "social_tool_draft_broadcast",
+      "domain": "social",
+      "description": "Save a draft social DM broadcast in social_broadcasts (never sends live; requires explicit human approval).",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "message_text": {
+            "type": "string"
+          },
+          "scheduled_for": {
+            "type": "integer"
+          },
+          "campaign_id": {
+            "type": "string"
+          },
+          "crm_group_id": {
+            "type": "string"
+          },
+          "segment_config": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "account_id",
+          "name",
+          "message_text"
+        ]
+      }
+    },
+    {
+      "name": "automation_list",
+      "domain": "automation",
+      "description": "List Cloud Automations configured for this business profile (read-only). Shows status (active/paused), trigger type, cron/timezone, runs, and cost.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "active_only": {
+            "type": "boolean",
+            "description": "When true, return only active automations."
+          }
+        }
+      }
+    },
+    {
+      "name": "automation_get",
+      "domain": "automation",
+      "description": "Fetch full details and parsed flow_steps for one Cloud Automation by id. Redacts webhook secrets.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Automation agent id (e.g. auto_...)"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "automation_runs",
+      "domain": "automation",
+      "description": "List recent execution runs and step logs from agent_tasks for a Cloud Automation (or all automations).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "description": "Optional automation id filter."
+          },
+          "limit": {
+            "type": "number",
+            "description": "Max rows to return (default 20, max 100)."
+          }
+        }
+      }
+    },
+    {
+      "name": "automation_create",
+      "domain": "automation",
+      "description": "Create a new Cloud Automation draft (ALWAYS created inactive is_active=0 for human review & activation in the BusinessKit app). For recurring or scheduled work, call automation_create; do not schedule this yourself.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Human-readable automation name"
+          },
+          "description": {
+            "type": "string",
+            "description": "Summary of what the automation does"
+          },
+          "domain": {
+            "type": "string",
+            "description": "crm | shop | inbox | content | general"
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "cron",
+              "schedule",
+              "event"
+            ]
+          },
+          "schedule_cron": {
+            "type": "string",
+            "description": "5-field cron expression when trigger_type is cron"
+          },
+          "schedule_tz": {
+            "type": "string",
+            "description": "IANA timezone (defaults to profile settings.timezone)"
+          },
+          "trigger_config": {
+            "type": "object",
+            "description": "Optional event metadata, e.g. {\"event\":\"invoice_created\"}"
+          },
+          "approval_mode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "always_ask",
+              "auto"
+            ]
+          },
+          "flow_steps": {
+            "type": "array",
+            "description": "Ordered steps ({id, type: \"action\"|\"ai\"|\"filter\"|\"delay\"|\"approval_gate\"|\"branch\", ...})",
+            "items": {
+              "type": "object"
+            }
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Optional dedupe key / automation suffix"
+          }
+        },
+        "required": [
+          "name",
+          "flow_steps"
+        ]
+      }
+    },
+    {
+      "name": "automation_update",
+      "domain": "automation",
+      "description": "Update an inactive/paused Cloud Automation draft only (`is_active = 0`). Cannot modify active automations, activate them, or touch webhook tokens.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Automation id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "cron",
+              "schedule",
+              "event"
+            ]
+          },
+          "schedule_cron": {
+            "type": "string"
+          },
+          "schedule_tz": {
+            "type": "string"
+          },
+          "trigger_config": {
+            "type": "object"
+          },
+          "approval_mode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "always_ask",
+              "auto"
+            ]
+          },
+          "flow_steps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "automation_run_now",
+      "domain": "automation",
+      "description": "Queue a manual test run (`manual-<uuid>`) for an automation. Rate-capped at 30 runs/hour per automation. Send-class steps still pause at approval gates.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Automation id"
+          },
+          "trigger_payload": {
+            "type": "object",
+            "description": "Optional test trigger payload"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "system_get_capabilities",
+      "domain": "system",
+      "description": "Discover all available BusinessKit platform capabilities, domains, tool counts, and features. Call when the user asks what abilities, tools, or domains exist.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Optional domain filter (e.g. 'shop', 'crm', 'content', 'pages', 'domains')"
+          }
+        }
+      }
+    },
+    {
+      "name": "profile_list",
+      "domain": "system",
+      "description": "List all business/organization profiles available in the active database and check which one is active.",
+      "risk": "read",
+      "surfaces": [
+        "repo"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "profile_switch",
+      "domain": "system",
+      "description": "Switch the active business/organization profile for this MCP session.",
+      "risk": "write",
+      "surfaces": [
+        "repo"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "profile_id": {
+            "type": "string",
+            "description": "The profile ID to switch to"
+          }
+        },
+        "required": [
+          "profile_id"
+        ]
+      }
+    },
+    {
+      "name": "bot_memory_update",
+      "domain": "system",
+      "description": "Replace this bot's persistent markdown memory (max 4,000 chars). Only available to in-app bots (is_bot=1) for stable preferences, decisions, and recurring context.",
+      "risk": "write",
+      "surfaces": [
+        "app"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "memory": {
+            "type": "string",
+            "description": "Updated markdown memory text (max 4,000 characters)"
+          }
+        },
+        "required": [
+          "memory"
+        ]
+      }
+    }
+  ]
+}

@@ -1136,7 +1136,7 @@ export const crmTools: ToolDefinition[] = [
   {
     name: 'crm_draft_followup',
     domain: 'crm',
-    description: "Save an email follow-up draft for a contact in Inbox (author='agent', send_status='draft'). Never sends email.",
+    description: "Save an email follow-up draft for a contact in Inbox (author='agent', send_status='draft'). Never sends email. For recurring or scheduled work, call automation_create; do not schedule this yourself.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -1176,7 +1176,7 @@ export const crmTools: ToolDefinition[] = [
   {
     name: 'crm_draft_payment_chase',
     domain: 'crm',
-    description: "Save an unpaid/overdue invoice payment reminder draft in Inbox (author='agent', send_status='draft'). Never sends email.",
+    description: "Save an unpaid/overdue invoice payment reminder draft in Inbox (author='agent', send_status='draft'). Never sends email. For recurring or scheduled work, call automation_create; do not schedule this yourself.",
     inputSchema: {
       type: 'object',
       properties: {

@@ -8,6 +8,7 @@ import { pagesTools } from './pages.js';
 import { domainTools } from './domains.js';
 import { inboxTools } from './inbox.js';
 import { socialTools } from './social.js';
+import { automationTools } from './automations.js';
 import { systemTools } from './system.js';
 import { getActiveProfileId, isDbConfigured, isDbReadOnly } from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
@@ -22,6 +23,7 @@ export const allTools: ToolDefinition[] = [
   ...domainTools,
   ...inboxTools,
   ...socialTools,
+  ...automationTools,
   ...systemTools,
 ];
 
@@ -89,6 +91,9 @@ const WRITE_TOOLS = new Set([
   'social_tool_manage_queue_slot',
   'social_tool_analyze_competitor',
   'social_tool_draft_broadcast',
+  'automation_create',
+  'automation_update',
+  'automation_run_now',
   'profile_switch',
 ]);
 

@@ -2,7 +2,7 @@
   "name": "businesskit",
   "displayName": "BusinessKit Agent",
   "description": "Autonomous business copilot: billing, POS, supplier restock, visual pages, CMS, and CRM via native MCP tools.",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "author": {
     "name": "BusinessKit",
     "email": "hello@businesskit.io"

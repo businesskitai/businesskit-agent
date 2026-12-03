@@ -3,32 +3,10 @@
 
 import { execute, generateId, query } from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
-import { existsSync, readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-let sectionsCatalogCache: any = null;
+import sectionsCatalogData from '../data/sections-catalog.json' with { type: 'json' };
 
 function getSectionsCatalog(): any {
-  if (sectionsCatalogCache) return sectionsCatalogCache;
-  const candidates = [
-    join(__dirname, '..', 'skills', 'pages', 'references', 'sections-catalog.json'),
-    join(__dirname, '..', '..', 'skills', 'pages', 'references', 'sections-catalog.json'),
-    join(__dirname, '..', 'data', 'sections-catalog.json'),
-  ];
-  for (const p of candidates) {
-    if (existsSync(p)) {
-      try {
-        sectionsCatalogCache = JSON.parse(readFileSync(p, 'utf-8'));
-        return sectionsCatalogCache;
-      } catch (err) {
-        console.error(`[Pages] Failed parsing ${p}:`, err);
-      }
-    }
-  }
-  console.error('[Pages] Could not locate sections-catalog.json in:', candidates);
-  return { sections: [], themes: [] };
+  return sectionsCatalogData || { sections: [], themes: [] };
 }
 
 function parseAndNormalizeSections(

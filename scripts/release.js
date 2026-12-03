@@ -90,6 +90,14 @@ if (fs.existsSync(pkgLockPath)) {
 const serverJsonPath = path.join(ROOT_DIR, 'server.json');
 if (fs.existsSync(serverJsonPath)) {
   const serverJson = JSON.parse(fs.readFileSync(serverJsonPath, 'utf8'));
+  if (typeof serverJson.description === 'string' && serverJson.description.length > 100) {
+    console.error(`\x1b[31mError: server.json description exceeds 100 characters (${serverJson.description.length}).\x1b[0m`);
+    process.exit(1);
+  }
+  if (typeof serverJson.title === 'string' && serverJson.title.length > 100) {
+    console.error(`\x1b[31mError: server.json title exceeds 100 characters (${serverJson.title.length}).\x1b[0m`);
+    process.exit(1);
+  }
   serverJson.version = newVersion;
   if (Array.isArray(serverJson.packages)) {
     for (const pkg of serverJson.packages) {

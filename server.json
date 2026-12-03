@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.businesskitai/agent",
   "title": "BusinessKit Agent",
-  "description": "Official BusinessKit MCP server: POS, invoicing, inventory restock, CRM, and website publishing via Model Context Protocol.",
+  "description": "Official BusinessKit MCP server for POS, invoicing, inventory, CRM, and website publishing.",
   "repository": {
     "url": "https://github.com/businesskitai/businesskit-agent",
     "source": "github"
   },
-  "version": "1.0.8",
+  "version": "1.0.9",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@businesskit/agent",
-      "version": "1.0.8",
+      "version": "1.0.9",
       "transport": {
         "type": "stdio"
       }

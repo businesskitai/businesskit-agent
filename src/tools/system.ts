@@ -30,6 +30,7 @@ export const systemTools: ToolDefinition[] = [
         { name: 'domains', description: 'Domain portfolio management, RDAP status, expiry tracking, and renewal reminders' },
         { name: 'inbox', description: 'Unified inbox — thread triage, labelling, reply drafting, scheduling, and archiving' },
         { name: 'social', description: 'Social media accounts, content repurposing, draft composer, inbox conversations, and analytics' },
+        { name: 'automation', description: 'Cloud automations — draft/inspect workflows, check run logs, and queue test runs' },
         { name: 'system', description: 'Platform introspection, profile switching, and agent system utilities' },
       ];
 

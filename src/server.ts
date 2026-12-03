@@ -1,6 +1,7 @@
 // src/server.ts
 // BusinessKit Model Context Protocol (MCP) stdio server
 
+import 'dotenv/config';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -16,7 +17,7 @@ export async function startServer(): Promise<void> {
   const server = new Server(
     {
       name: 'io.github.businesskitai/agent',
-      version: '1.0.8',
+      version: '1.0.9',
     },
     {
       capabilities: {
