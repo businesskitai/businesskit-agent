@@ -27,16 +27,12 @@ git push origin main
 `@businesskit/agent` includes an automated release runner [`scripts/release.js`](scripts/release.js). It automatically updates all 9 version manifests across npm, MCP Registry, TypeScript source, and IDE plugins, verifies TypeScript types, rebuilds `dist/server.js`, runs contract tests, commits, tags, and pushes in a single step:
 
 ```bash
-# Bump to 1.0.10, run tsc + build + tests, publish to npm (using NPM_ACCESS_TOKEN), commit, tag, and push:
-npm run release 1.0.10 --npm --push
+# Bump to 1.0.11, run tsc + build + tests, commit, tag, and push (GitHub Actions publishes to npm & MCP Registry):
+npm run release 1.0.11 --push
 
 # Or bump the patch/minor/major segment automatically:
-npm run release patch --npm --push
+npm run release patch --push
 ```
-
-> [!IMPORTANT]
-> **Publish to npm BEFORE pushing the `v*` tag!**  
-> The MCP Registry verifies that `@businesskit/agent@<version>` already exists on npm. Passing `--npm --push` publishes to npm first and pushes the tag right after.
 
 #### Other Handy Modes
 
@@ -100,17 +96,17 @@ Whenever bumping versions (e.g. from `1.0.7` to `1.0.8`), all 9 version files be
 
 ## 📦 npm Package Publishing (`@businesskit/agent`)
 
-Publish to npm **before** pushing the `v*` tag (otherwise `.github/workflows/publish-mcp.yml` fails with 404 when the MCP Registry checks npm):
+Publishing to npm is **automated in GitHub Actions** when a `v*` tag is pushed (using the `NPM_ACCESS_TOKEN` repository secret in [`.github/workflows/publish-mcp.yml`](.github/workflows/publish-mcp.yml)).
 
-- **Automated (recommended)**: `npm run release 1.0.10 --npm --push` reads `NPM_ACCESS_TOKEN` from `.env` or `../.env` (no `npm login` needed), publishes to npm first, and then commits, tags, and pushes.
-- **Manual**:
-  ```bash
-  # Verify npm authentication (or set NPM_ACCESS_TOKEN in .env / ../.env)
-  npm whoami
+If you ever need to publish manually from your machine:
 
-  # Publish public package (runs prepack -> npm run build automatically)
-  npm publish --access public
-  ```
+```bash
+# Verify npm authentication (or pass --npm to scripts/release.js to use NPM_ACCESS_TOKEN from .env / ../.env)
+npm whoami
+
+# Publish public package (runs prepack -> npm run build automatically)
+npm publish --access public
+```
 
 - **Note**: `package.json` `"files"` controls what is shipped (`bin`, `dist`, `src`, `commands`, `skills`, `templates`, `scripts`, `rules`, `assets`, plugin manifests, and docs). Never commit `.env` or `memory/`.
 
@@ -151,20 +147,23 @@ Before committing any release or refactor, always execute:
 
 ## 🚀 What Happens After Pushing a Release Tag?
 
-Pushing `git push origin v1.0.8` triggers [`.github/workflows/publish-mcp.yml`](.github/workflows/publish-mcp.yml) on GitHub Actions:
+Pushing `git push origin v1.0.11` triggers [`.github/workflows/publish-mcp.yml`](.github/workflows/publish-mcp.yml) on GitHub Actions:
 
 ```mermaid
 flowchart LR
-    A["git push origin v1.0.8"] --> B["GitHub Actions CI"]
-    B --> C["Download mcp-publisher"]
-    C --> D["Validate server.json"]
-    D --> E["Authenticate via GitHub OIDC"]
-    E --> F["Publish io.github.businesskitai/agent to MCP Registry"]
+    A["git push origin v1.0.11"] --> B["GitHub Actions CI"]
+    B --> C["tsc --noEmit & npm run build"]
+    C --> D["npm publish (NPM_ACCESS_TOKEN)"]
+    D --> E["Wait for npm propagation"]
+    E --> F["mcp-publisher validate & login"]
+    F --> G["Publish to MCP Registry"]
 ```
 
-1. **MCP Registry (`io.github.businesskitai/agent`)**:
-   - Downloads `mcp-publisher` (`v1.8.12`), validates [`server.json`](server.json), authenticates via GitHub OIDC (`id-token: write`), and publishes the updated version to the official Model Context Protocol Registry.
-2. **GitHub Tag & `npx @businesskit/agent update`**:
+1. **npm (`@businesskit/agent`)**:
+   - Type-checks, builds `dist/server.js`, verifies `package.json` / `server.json` / tag parity, publishes via `secrets.NPM_ACCESS_TOKEN` (skipping if that version is already live), and waits for npm propagation.
+2. **MCP Registry (`io.github.businesskitai/agent`)**:
+   - Downloads `mcp-publisher` (`v1.8.12`), validates [`server.json`](server.json), authenticates via GitHub OIDC (`id-token: write`), and publishes to the official Model Context Protocol Registry.
+3. **GitHub Tag & `npx @businesskit/agent update`**:
    - Users running `npx @businesskit/agent update` or `/update-agent` pull the latest release from `main` / npm.
 
 ---

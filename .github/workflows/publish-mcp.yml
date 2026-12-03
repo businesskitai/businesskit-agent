@@ -1,4 +1,4 @@
-name: Publish to MCP Registry
+name: Publish to npm & MCP Registry
 
 on:
   push:
@@ -7,10 +7,10 @@ on:
 
 jobs:
   publish:
-    name: Publish Server to MCP Registry
+    name: Publish to npm & MCP Registry
     runs-on: ubuntu-latest
     permissions:
-      id-token: write # Required for GitHub OIDC authentication
+      id-token: write # Required for GitHub OIDC authentication (MCP Registry)
       contents: read
     env:
       MCP_PUBLISHER_VERSION: v1.8.12
@@ -22,7 +22,63 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & build bundle
+        run: |
+          npx tsc --noEmit
+          npm run build
+
+      - name: Verify version parity
+        run: |
+          set -euo pipefail
+          pkg_ver="$(node -p "require('./package.json').version")"
+          srv_ver="$(node -p "require('./server.json').version")"
+          if [ "$pkg_ver" != "$srv_ver" ]; then
+            echo "Version mismatch: package.json=$pkg_ver server.json=$srv_ver" >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            tag_ver="${GITHUB_REF#refs/tags/v}"
+            if [ "$pkg_ver" != "$tag_ver" ]; then
+              echo "Tag mismatch: tag=v$tag_ver package.json=$pkg_ver" >&2
+              exit 1
+            fi
+          fi
+          echo "PKG_VERSION=$pkg_ver" >> "$GITHUB_ENV"
+
+      - name: Publish package to npm (if not already published)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          url="https://registry.npmjs.org/@businesskit%2Fagent/${PKG_VERSION}"
+          code="$(curl -sS -o /dev/null -w "%{http_code}" "$url")"
+          if [ "$code" = "200" ]; then
+            echo "@businesskit/agent@${PKG_VERSION} is already published on npm; skipping npm publish."
+            exit 0
+          fi
+          npm publish --access public
+
+      - name: Wait for npm version propagation
+        run: |
+          set -euo pipefail
+          url="https://registry.npmjs.org/@businesskit%2Fagent/${PKG_VERSION}"
+          for i in $(seq 1 30); do
+            code="$(curl -sS -o /dev/null -w "%{http_code}" "$url?t=$(date +%s)")"
+            if [ "$code" = "200" ]; then
+              echo "@businesskit/agent@${PKG_VERSION} is live on npm (attempt $i)."
+              exit 0
+            fi
+            echo "Waiting for npm propagation (attempt $i/30, HTTP $code)..."
+            sleep 10
+          done
+          echo "Timed out waiting for @businesskit/agent@${PKG_VERSION} on npm." >&2
+          exit 1
 
       - name: Download official mcp-publisher binary
         run: |
