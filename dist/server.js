@@ -2317,15 +2317,340 @@ Thanks,`;
 ];
 
 // src/tools/content.ts
+var CANONICAL_CMS_HUBS = [
+  { id: "cc55cc55-0001-4000-8000-000000000032", slug: "docs", title: "Docs", description: "Documentation and Support", category_id: "cat_32" },
+  { id: "cc55cc55-0001-4000-8000-000000000035", slug: "blog", title: "Blog", description: "Read the latest blog", category_id: "cat_35" },
+  { id: "cc55cc55-0001-4000-8000-000000000036", slug: "guides", title: "Guides", description: "Share guides to your subscribers", category_id: "cat_36" },
+  { id: "cc55cc55-0001-4000-8000-000000000037", slug: "notes", title: "Notes", description: "Share Notes with audience", category_id: "cat_37" },
+  { id: "cc55cc55-0001-4000-8000-000000000020", slug: "n", title: "Newsletter", description: "Newsletter subscriptions", category_id: "cat_20" },
+  { id: "cc55cc55-0001-4000-8000-000000000038", slug: "skills", title: "Skills", description: "Highlight your Skills", category_id: "cat_38" },
+  { id: "cc55cc55-0001-4000-8000-000000000039", slug: "prompt", title: "Prompt", description: "Share AI Prompts", category_id: "cat_39" },
+  { id: "cc55cc55-0001-4000-8000-000000000040", slug: "compare", title: "Compare", description: "Compare options", category_id: "cat_40" },
+  { id: "cc55cc55-0001-4000-8000-000000000041", slug: "alternative", title: "Alternative", description: "List alternatives", category_id: "cat_41" },
+  { id: "cc55cc55-0001-4000-8000-000000000002", slug: "tools", title: "Tools", description: "Tools and Resources", category_id: "cat_2" },
+  { id: "cc55cc55-0001-4000-8000-000000000051", slug: "ai-tools", title: "AI Tools", description: "AI tools and software", category_id: "cat_51" },
+  { id: "cc55cc55-0001-4000-8000-000000000046", slug: "videos", title: "Videos", description: "Video content and library", category_id: "cat_46" },
+  { id: "cc55cc55-0001-4000-8000-000000000048", slug: "podcast", title: "Podcast", description: "Podcast episodes and shows", category_id: "cat_48" },
+  { id: "cc55cc55-0001-4000-8000-000000000045", slug: "posts", title: "Posts", description: "Short posts and updates", category_id: "cat_45" },
+  { id: "cc55cc55-0001-4000-8000-000000000052", slug: "changelog", title: "Changelog", description: "Product updates and release notes", category_id: "cat_52" },
+  { id: "cc55cc55-0001-4000-8000-000000000053", slug: "use-cases", title: "Use Cases", description: "Real-world use cases and workflows", category_id: "cat_53" },
+  { id: "cc55cc55-0001-4000-8000-000000000054", slug: "solutions", title: "Solutions", description: "Industry and role-based solutions", category_id: "cat_54" }
+];
+var TYPE_ALIASES = {
+  "": "blog",
+  blog: "blog",
+  post: "blog",
+  article: "blog",
+  articles: "blog",
+  "blog-post": "blog",
+  blog_post: "blog",
+  doc: "docs",
+  docs: "docs",
+  documentation: "docs",
+  help: "docs",
+  "help-center": "docs",
+  help_center: "docs",
+  kb: "docs",
+  "knowledge-base": "docs",
+  guide: "guides",
+  guides: "guides",
+  tutorial: "guides",
+  tutorials: "guides",
+  howto: "guides",
+  "how-to": "guides",
+  walkthrough: "guides",
+  playbook: "guides",
+  note: "notes",
+  notes: "notes",
+  til: "notes",
+  memo: "notes",
+  changelog: "changelog",
+  changelogs: "changelog",
+  "release-notes": "changelog",
+  "use-case": "use-cases",
+  "use-cases": "use-cases",
+  use_cases: "use-cases",
+  usecases: "use-cases",
+  solution: "solutions",
+  solutions: "solutions",
+  n: "n",
+  newsletter: "n",
+  newsletters: "n",
+  digest: "n",
+  issue: "n",
+  skill: "skills",
+  skills: "skills",
+  prompt: "prompt",
+  prompts: "prompt",
+  compare: "compare",
+  comparison: "compare",
+  comparisons: "compare",
+  vs: "compare",
+  alternative: "alternative",
+  alternatives: "alternative",
+  tool: "tools",
+  tools: "tools",
+  resource: "tools",
+  resources: "tools",
+  "ai-tool": "ai-tools",
+  "ai-tools": "ai-tools",
+  video: "videos",
+  videos: "videos",
+  podcast: "podcast",
+  podcasts: "podcast",
+  episode: "podcast",
+  episodes: "podcast",
+  "short-post": "posts",
+  "short-posts": "posts",
+  posts: "posts",
+  micro: "posts"
+};
+var AGENT_USER_ID = "a1b2c3d4-0001-4000-8000-000000000001";
+function slugifyClean(input) {
+  const s = input.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return s.length > 80 ? s.slice(0, 80).replace(/-+$/, "") : s;
+}
+function optionalStr(args, keys) {
+  for (const k of keys) {
+    if (typeof args[k] === "string" && args[k].trim()) {
+      return args[k].trim();
+    }
+  }
+  return void 0;
+}
+function parseBoolFlag(v) {
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (typeof v === "number") return v !== 0 ? 1 : 0;
+  if (typeof v === "string") {
+    const l = v.trim().toLowerCase();
+    if (["true", "1", "yes", "publish", "published", "live"].includes(l)) return 1;
+    if (["false", "0", "no", "draft", "unpublished"].includes(l)) return 0;
+  }
+  return void 0;
+}
+function parseOrderInt(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v);
+  if (typeof v === "string" && v.trim() && /^-?\d+$/.test(v.trim())) return Number(v.trim());
+  return void 0;
+}
+function computeWordsAndTime(html) {
+  const text = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  if (!text) return [0, 0];
+  const words = text.split(" ").length;
+  return [words, Math.max(1, Math.ceil(words / 200))];
+}
+function ensureHtmlBody(raw) {
+  const t = raw.trim();
+  if (!t) return "";
+  if (/<(p|h1|h2|h3|h4|div|ul|ol|pre|blockquote|table|img|video|iframe|hr)\b/i.test(t)) return t;
+  return t.split(/\n\n+/).map((b) => `<p>${b.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br />")}</p>`).join("\n");
+}
+function normalizeAdditionalDetails(raw) {
+  const out = [];
+  if (typeof raw === "string") {
+    try {
+      return normalizeAdditionalDetails(JSON.parse(raw));
+    } catch {
+      return "[]";
+    }
+  }
+  if (Array.isArray(raw)) {
+    for (const el of raw) {
+      if (el && typeof el === "object") {
+        const key = String(el.key ?? el.label ?? el.name ?? "").trim();
+        const value = String(el.value ?? "").trim();
+        if (key || value) out.push({ key, value });
+      }
+    }
+  } else if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw)) {
+      if (k.trim()) out.push({ key: k.trim(), value: String(v ?? "").trim() });
+    }
+  }
+  return JSON.stringify(out);
+}
+function normalizeFaqs(raw) {
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    if (!t) return "{}";
+    try {
+      JSON.parse(t);
+      return t;
+    } catch {
+      return "{}";
+    }
+  }
+  if (raw && (Array.isArray(raw) || typeof raw === "object")) {
+    return JSON.stringify(raw);
+  }
+  return "{}";
+}
+function buildPublicUrlHint(cmsSlug, slug, colSlug) {
+  if (cmsSlug === "docs" || cmsSlug === "guides") {
+    return `/${cmsSlug}/${colSlug && colSlug.trim() ? colSlug.trim() : "general"}/${slug}`;
+  }
+  return `/${cmsSlug}/${slug}`;
+}
+async function resolveCmsHub(profileId, requestedType) {
+  const raw = (requestedType || "blog").trim();
+  const normalized = TYPE_ALIASES[raw.toLowerCase()] || raw.toLowerCase();
+  for (const needle of [normalized, raw]) {
+    if (!needle) continue;
+    const rows = await query(
+      `SELECT id, slug, title, COALESCE(category_id, '') AS category_id
+       FROM cms
+       WHERE (profile_id = ? OR profile_id IS NULL)
+         AND (LOWER(id) = LOWER(?) OR LOWER(slug) = LOWER(?) OR LOWER(title) = LOWER(?) OR LOWER(category_id) = LOWER(?))
+       ORDER BY CASE WHEN profile_id = ? THEN 0 ELSE 1 END
+       LIMIT 1`,
+      [profileId, needle, needle, needle, needle, profileId]
+    );
+    if (rows.length > 0) {
+      const r = rows[0];
+      const canonical2 = CANONICAL_CMS_HUBS.find((c) => c.slug === r.slug || c.id === r.id);
+      return {
+        id: r.id,
+        slug: r.slug,
+        title: r.title,
+        description: canonical2?.description || "",
+        category_id: r.category_id || canonical2?.category_id || "cat_35"
+      };
+    }
+  }
+  const canonical = CANONICAL_CMS_HUBS.find(
+    (c) => c.slug.toLowerCase() === normalized || c.id.toLowerCase() === normalized || c.title.toLowerCase() === normalized || c.category_id.toLowerCase() === normalized
+  );
+  if (canonical) return canonical;
+  throw new Error(`Unknown content_type '${raw}'`);
+}
+async function ensureUniqueContentSlug(profileId, categoryId, baseSlug, excludeId) {
+  const clean = slugifyClean(baseSlug) || `item-${generateId("x").slice(-6)}`;
+  let candidate = clean;
+  for (let i = 1; i <= 25; i++) {
+    const rows = await query(
+      `SELECT id FROM content WHERE profile_id = ? AND category_id = ? AND slug = ? AND (? IS NULL OR id != ?) LIMIT 1`,
+      [profileId, categoryId, candidate, excludeId ?? null, excludeId ?? null]
+    );
+    if (rows.length === 0) return candidate;
+    candidate = `${clean}-${i + 1}`;
+  }
+  return `${clean}-${generateId("x").slice(-6)}`;
+}
+async function ensureUniqueCollectionSlug(profileId, baseSlug, cmsSlug, excludeId) {
+  const clean = slugifyClean(baseSlug) || `col-${generateId("c").slice(-5)}`;
+  let candidate = clean;
+  for (let i = 1; i <= 25; i++) {
+    const rows = await query(
+      `SELECT id FROM collections WHERE (profile_id = ? OR profile_id IS NULL) AND slug = ? AND (? IS NULL OR id != ?) LIMIT 1`,
+      [profileId, candidate, excludeId ?? null, excludeId ?? null]
+    );
+    if (rows.length === 0) return candidate;
+    candidate = i === 1 && cmsSlug && !clean.endsWith(cmsSlug) ? `${clean}-${cmsSlug}` : `${clean}-${i + 1}`;
+  }
+  return `${clean}-${generateId("c").slice(-5)}`;
+}
+async function findExistingCollection(profileId, needle, categoryId, cmsSlug) {
+  const trimmed = needle.trim();
+  if (!trimmed) throw new Error("Collection ID, slug, or title cannot be empty");
+  const rows = await query(
+    `SELECT id, title, slug
+     FROM collections
+     WHERE (profile_id = ? OR profile_id IS NULL)
+       AND (id = ? OR LOWER(slug) = LOWER(?) OR LOWER(title) = LOWER(?))
+       AND (? IS NULL OR category_id = ? OR LOWER(COALESCE(category_slug, '')) = LOWER(COALESCE(?, '')))
+     ORDER BY CASE WHEN id = ? THEN 0 WHEN LOWER(slug) = LOWER(?) THEN 1 ELSE 2 END,
+              CASE WHEN profile_id = ? THEN 0 ELSE 1 END
+     LIMIT 1`,
+    [
+      profileId,
+      trimmed,
+      trimmed,
+      trimmed,
+      categoryId ?? null,
+      categoryId ?? null,
+      cmsSlug ?? null,
+      trimmed,
+      trimmed,
+      profileId
+    ]
+  );
+  if (rows.length === 0) throw new Error(`Collection '${trimmed}' not found for this profile`);
+  return { id: rows[0].id, title: rows[0].title, slug: rows[0].slug };
+}
+async function resolveOrCreateCollection(profileId, categoryId, cmsSlug, colArg, parentId, colOrder) {
+  const trimmed = colArg.trim();
+  const rows = await query(
+    `SELECT id, title, slug, parent_id
+     FROM collections
+     WHERE (profile_id = ? OR profile_id IS NULL)
+       AND COALESCE(archived, 0) = 0
+       AND COALESCE(is_active, 1) = 1
+       AND (id = ? OR LOWER(slug) = LOWER(?) OR LOWER(title) = LOWER(?))
+       AND (category_id = ? OR LOWER(COALESCE(category_slug, '')) = LOWER(?) OR (category_id IS NULL AND category_slug IS NULL))
+     ORDER BY CASE WHEN category_id = ? THEN 0 ELSE 1 END,
+              CASE WHEN profile_id = ? THEN 0 ELSE 1 END
+     LIMIT 1`,
+    [profileId, trimmed, trimmed, trimmed, categoryId, cmsSlug, categoryId, profileId]
+  );
+  if (rows.length > 0) {
+    const row = rows[0];
+    if (parentId && !row.parent_id && parentId !== row.id) {
+      await execute(`UPDATE collections SET parent_id = ? WHERE id = ?`, [parentId, row.id]);
+    }
+    if (colOrder !== void 0) {
+      await execute(`UPDATE collections SET order_index = ?, sort_order = ? WHERE id = ?`, [colOrder, colOrder, row.id]);
+    }
+    return { id: row.id, title: row.title, slug: row.slug };
+  }
+  if (trimmed.startsWith("col_") && !trimmed.includes(" ")) {
+    throw new Error(`Collection with ID '${trimmed}' not found for hub '${cmsSlug}'`);
+  }
+  const colId = generateId("col");
+  const uniqueSlug = await ensureUniqueCollectionSlug(profileId, trimmed, cmsSlug);
+  const ord = colOrder ?? 0;
+  await execute(
+    `INSERT INTO collections (id, profile_id, parent_id, title, slug, category_id, category_slug, is_active, archived, sort_order, order_index, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now'))`,
+    [colId, profileId, parentId ?? null, trimmed, uniqueSlug, categoryId, cmsSlug, ord, ord]
+  );
+  return { id: colId, title: trimmed, slug: uniqueSlug };
+}
+async function findContentRow(profileId, target, contentTypeHint, includeArchived = false) {
+  const hintHub = contentTypeHint ? await resolveCmsHub(profileId, contentTypeHint) : void 0;
+  const rows = await query(
+    `SELECT a.id, COALESCE(a.category_id, '') AS category_id, COALESCE(h.slug, '') AS hub_slug
+     FROM content a
+     LEFT JOIN cms h ON h.id = a.cms_id
+     WHERE a.profile_id = ?
+       AND (? = 1 OR COALESCE(a.archived, 0) = 0)
+       AND (a.id = ? OR LOWER(a.slug) = LOWER(?))
+       AND (? IS NULL OR a.cms_id = ? OR a.category_id = ?)
+     ORDER BY CASE WHEN a.id = ? THEN 0 ELSE 1 END, a.updated_at DESC
+     LIMIT 1`,
+    [
+      profileId,
+      includeArchived ? 1 : 0,
+      target,
+      target,
+      hintHub?.id ?? null,
+      hintHub?.id ?? null,
+      hintHub?.category_id ?? null,
+      target
+    ]
+  );
+  if (rows.length === 0) throw new Error(`Content entry '${target}' not found for this profile`);
+  return { id: rows[0].id, category_id: rows[0].category_id, hub_slug: rows[0].hub_slug };
+}
 var contentTools = [
   {
     name: "blog_post_create",
     domain: "content",
-    description: "Create or publish a rich HTML blog post, newsletter, docs article, guide, or custom CMS entry. Clean semantic HTML body in body_html.",
+    description: "Create or publish a rich HTML blog post, newsletter, docs article, guide, or custom CMS entry. NEVER pass Markdown or <h1> in body_html.",
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string", description: "Title of the blog post, newsletter, doc, or guide" },
+        subtitle: { type: "string", description: "Optional subtitle or tagline." },
         body_html: {
           type: "string",
           description: "Clean semantic HTML body supporting all blocks (<h2>, <h3>, <p>, lists, taskList, tables, pre data-filename, info-card, steps, accordion-group, kbd, images, video embeds). NEVER Markdown or <h1>."
@@ -2336,6 +2661,9 @@ var contentTools = [
         },
         cms_id: { type: "string", description: "Optional target CMS UUID." },
         collection: { type: "string", description: "Collection name, slug, or ID for Docs/Guides." },
+        collection_parent: { type: "string", description: "Optional parent collection name, slug, or ID when auto-creating a child collection." },
+        collection_order: { type: "integer", description: "Optional order_index/sort_order for the resolved or newly created collection." },
+        parent_collection_order: { type: "integer", description: "Optional order_index/sort_order for the parent collection." },
         slug: { type: "string", description: "Optional custom URL slug." },
         excerpt: { type: "string", description: "1-2 sentence teaser summary." },
         ai_summary: { type: "string", description: "Concise TL;DR summary." },
@@ -2353,9 +2681,12 @@ var contentTools = [
             }
           }
         },
+        faqs: { type: "array", items: { type: "object" } },
         seo_title: { type: "string", description: "Optional SEO meta title." },
         seo_description: { type: "string", description: "Optional SEO meta description." },
         seo_keywords: { type: "string", description: "Optional SEO keywords." },
+        date: { type: "string", description: "Optional display/publication date." },
+        order_index: { type: "integer", description: "Optional sort order position." },
         status: { type: "string", enum: ["draft", "publish", "published"], default: "draft" },
         published: { type: "boolean", description: "Publish immediately (true) or draft (false)." },
         hidden: { type: "boolean", default: false },
@@ -2364,105 +2695,244 @@ var contentTools = [
       required: ["title", "body_html"]
     },
     handler: async (args, ctx) => {
-      const profileId = ctx.profileId;
-      const title = String(args.title || "").trim();
-      const bodyHtml = String(args.body_html || "");
-      const contentType = args.content_type || "blog";
+      const title = optionalStr(args, ["title"]);
+      const rawBody = optionalStr(args, ["body_html", "content", "body_or_brief", "body"]);
+      if (!title) throw new Error("Missing required field: title");
+      if (!rawBody) throw new Error("Missing required field: body_html");
+      const hub = await resolveCmsHub(ctx.profileId, optionalStr(args, ["content_type", "cms_slug", "cms_id", "type", "hub"]));
+      const bodyHtml = ensureHtmlBody(rawBody);
+      const [wordCount, readingTimeMins] = computeWordsAndTime(bodyHtml);
+      const cleanSlug = await ensureUniqueContentSlug(ctx.profileId, hub.category_id, optionalStr(args, ["slug"]) || title);
+      const parentArg = optionalStr(args, ["collection_parent", "parent_collection", "parent_id"]);
+      const parentOrd = parseOrderInt(args.parent_collection_order ?? args.collection_parent_order);
+      const resolvedParent = parentArg ? await resolveOrCreateCollection(ctx.profileId, hub.category_id, hub.slug, parentArg, void 0, parentOrd) : void 0;
+      const colArg = optionalStr(args, ["collection", "collection_id"]);
+      const colOrd = parseOrderInt(args.collection_order ?? args.collection_order_index);
+      const resolvedCol = colArg ? await resolveOrCreateCollection(ctx.profileId, hub.category_id, hub.slug, colArg, resolvedParent?.id, colOrd) : void 0;
       const postId = generateId("post");
-      const rawSlug = args.slug || title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      const slug = rawSlug || `post-${Date.now()}`;
-      const isPublished = args.published === true || args.status === "publish" || args.status === "published" ? 1 : 0;
-      const isHidden = args.hidden ? 1 : 0;
-      const isHideAuthor = args.hide_author ? 1 : 0;
-      const plainText = bodyHtml.replace(/<[^>]+>/g, " ");
-      const words = plainText.trim().split(/\s+/).filter(Boolean);
-      const wordCount = words.length;
-      const readingTime = Math.max(1, Math.ceil(wordCount / 200));
+      const published = parseBoolFlag(args.published) ?? parseBoolFlag(args.status) ?? 0;
+      const hidden = parseBoolFlag(args.hidden) ?? 0;
+      const hideAuthor = parseBoolFlag(args.hide_author) ?? 0;
+      const orderIndex = parseOrderInt(args.order_index ?? args.order) ?? 0;
+      const subtitle = optionalStr(args, ["subtitle"]) ?? null;
+      const excerpt = optionalStr(args, ["excerpt", "description"]) ?? null;
+      const aiSummary = optionalStr(args, ["ai_summary"]) ?? null;
+      const date = optionalStr(args, ["date"]) ?? null;
       await execute(
         `INSERT INTO content
-         (id, profile_id, category_id, collection_id, cms_id, slug, title, body_html, excerpt, ai_summary, hero_image_url, media_id, cta_button_text, cta_button_url, additional_details, seo_title, seo_description, seo_keywords, published, hidden, hide_author, word_count, reading_time_mins, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'))`,
+           (id, cms_id, category_id, collection_id, profile_id, user_id, updated_by, media_id,
+            slug, title, subtitle, excerpt, content, hero_image_url, cta_button_text, cta_button_url,
+            additional_details, sections, hide_default_sections, published, hidden, archived,
+            hide_author, faqs, ai_summary, seo_title, seo_description, seo_keywords, date,
+            word_count, reading_time_mins, order_index, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+                 ?, ?, ?, ?, ?, ?, ?, ?,
+                 ?, '[]', 0, ?, ?, 0,
+                 ?, ?, ?, ?, ?, ?, ?,
+                 ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now'))`,
         [
           postId,
-          profileId,
-          contentType,
-          args.collection || null,
-          args.cms_id || null,
-          slug,
+          hub.id,
+          hub.category_id,
+          resolvedCol?.id ?? null,
+          ctx.profileId,
+          AGENT_USER_ID,
+          AGENT_USER_ID,
+          optionalStr(args, ["media_id"]) ?? null,
+          cleanSlug,
           title,
+          subtitle,
+          excerpt,
           bodyHtml,
-          args.excerpt || null,
-          args.ai_summary || null,
-          args.hero_image_url || null,
-          args.media_id || null,
-          args.cta_button_text || null,
-          args.cta_button_url || null,
-          args.additional_details ? JSON.stringify(args.additional_details) : "[]",
-          args.seo_title || title,
-          args.seo_description || args.excerpt || null,
-          args.seo_keywords || null,
-          isPublished,
-          isHidden,
-          isHideAuthor,
+          optionalStr(args, ["hero_image_url"]) ?? null,
+          optionalStr(args, ["cta_button_text"]) ?? null,
+          optionalStr(args, ["cta_button_url"]) ?? null,
+          normalizeAdditionalDetails(args.additional_details),
+          published,
+          hidden,
+          hideAuthor,
+          normalizeFaqs(args.faqs ?? args.faq),
+          aiSummary,
+          optionalStr(args, ["seo_title"]) ?? null,
+          optionalStr(args, ["seo_description", "description"]) ?? null,
+          optionalStr(args, ["seo_keywords"]) ?? null,
+          date,
           wordCount,
-          readingTime
+          readingTimeMins,
+          orderIndex
         ]
       );
       return {
         id: postId,
+        post_id: postId,
+        cms_id: hub.id,
+        cms_slug: hub.slug,
+        category_id: hub.category_id,
+        collection_id: resolvedCol?.id ?? null,
+        collection_title: resolvedCol?.title ?? null,
+        collection_slug: resolvedCol?.slug ?? null,
         title,
-        slug,
-        content_type: contentType,
-        published: isPublished === 1,
+        subtitle,
+        slug: cleanSlug,
+        status: published === 1 ? "published" : "draft",
+        order_index: orderIndex,
+        date,
         word_count: wordCount,
-        reading_time_mins: readingTime,
-        status: isPublished === 1 ? "published" : "draft"
+        reading_time_mins: readingTimeMins,
+        public_url_hint: buildPublicUrlHint(hub.slug, cleanSlug, resolvedCol?.slug)
       };
     }
   },
   {
     name: "content_list",
     domain: "content",
-    description: "List existing blog posts, newsletters, docs, guides, and custom hub entries for the active profile.",
+    description: "List existing blog posts, newsletters, docs, guides, custom hub entries (with title, slug, description, order_index, and pagination) plus collections for the profile.",
     inputSchema: {
       type: "object",
       properties: {
         content_type: { type: "string", description: "Optional hub slug filter (e.g. 'blog', 'n', 'docs', 'guides')." },
         cms_id: { type: "string", description: "Optional target CMS UUID filter." },
+        collection: { type: "string", description: "Optional collection ID, slug, or title filter." },
+        search: { type: "string", description: "Optional substring filter matching title, slug, excerpt, or seo_description." },
         published_only: { type: "boolean", description: "If true, return only published entries.", default: false },
-        limit: { type: "integer", description: "Maximum rows to return (default 30, max 100)." }
+        include_archived: { type: "boolean", default: false },
+        limit: { type: "integer", description: "Maximum rows to return (default 50, max 500)." },
+        offset: { type: "integer", description: "Pagination offset (default 0)." }
       }
     },
     handler: async (args, ctx) => {
-      const profileId = ctx.profileId;
-      const limit = Math.min(Number(args.limit || 30), 100);
-      let sql = "SELECT id, title, slug, excerpt, category_id, published, word_count, created_at FROM content WHERE profile_id = ?";
-      const params = [profileId];
-      if (args.content_type) {
-        sql += " AND category_id = ?";
-        params.push(args.content_type);
-      }
-      if (args.cms_id) {
-        sql += " AND cms_id = ?";
-        params.push(args.cms_id);
-      }
-      if (args.published_only) {
-        sql += " AND published = 1";
-      }
-      sql += " ORDER BY created_at DESC LIMIT ?";
-      params.push(limit);
-      const rows = await query(sql, params);
-      return {
-        total: rows.length,
-        items: rows.map((r) => ({
+      const filterType = optionalStr(args, ["content_type", "cms_slug", "cms_id", "type", "hub"]);
+      const hub = filterType ? await resolveCmsHub(ctx.profileId, filterType) : void 0;
+      const colArg = optionalStr(args, ["collection", "collection_id", "collection_slug"]);
+      const resolvedCol = colArg ? await findExistingCollection(ctx.profileId, colArg, hub?.category_id, hub?.slug) : void 0;
+      const search = optionalStr(args, ["search", "query", "q"]);
+      const searchLike = search ? `%${search.toLowerCase()}%` : null;
+      const pubFlag = parseBoolFlag(args.published_only) === 1 ? 1 : 0;
+      const archFlag = parseBoolFlag(args.include_archived) === 1 ? 1 : 0;
+      const limit = Math.min(Math.max(Number(args.limit || 50), 1), 500);
+      const offset = Math.max(Number(args.offset || 0), 0);
+      const countRows = await query(
+        `SELECT COUNT(*) AS cnt FROM content a
+         WHERE a.profile_id = ?
+           AND (? = 1 OR COALESCE(a.archived, 0) = 0)
+           AND (? IS NULL OR a.cms_id = ? OR a.category_id = ?)
+           AND (? = 0 OR a.published = 1)
+           AND (? IS NULL OR a.collection_id = ?)
+           AND (? IS NULL OR LOWER(a.title) LIKE ? OR LOWER(a.slug) LIKE ? OR LOWER(COALESCE(a.excerpt, '')) LIKE ? OR LOWER(COALESCE(a.seo_description, '')) LIKE ?)`,
+        [
+          ctx.profileId,
+          archFlag,
+          hub?.id ?? null,
+          hub?.id ?? null,
+          hub?.category_id ?? null,
+          pubFlag,
+          resolvedCol?.id ?? null,
+          resolvedCol?.id ?? null,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike
+        ]
+      );
+      const total = Number(countRows[0]?.cnt || 0);
+      const rows = await query(
+        `SELECT a.id, a.title, a.slug, a.subtitle, a.excerpt, a.seo_title, a.seo_description,
+                a.ai_summary, a.published, a.hidden, COALESCE(a.archived, 0) AS archived,
+                a.word_count, a.reading_time_mins, a.cms_id, a.category_id, a.collection_id,
+                a.date, a.created_at, a.updated_at, h.slug AS cms_slug,
+                c.title AS collection_title, c.slug AS collection_slug,
+                COALESCE(a.order_index, 0) AS order_index
+         FROM content a
+         LEFT JOIN cms h ON h.id = a.cms_id
+         LEFT JOIN collections c ON c.id = a.collection_id
+         WHERE a.profile_id = ?
+           AND (? = 1 OR COALESCE(a.archived, 0) = 0)
+           AND (? IS NULL OR a.cms_id = ? OR a.category_id = ?)
+           AND (? = 0 OR a.published = 1)
+           AND (? IS NULL OR a.collection_id = ?)
+           AND (? IS NULL OR LOWER(a.title) LIKE ? OR LOWER(a.slug) LIKE ? OR LOWER(COALESCE(a.excerpt, '')) LIKE ? OR LOWER(COALESCE(a.seo_description, '')) LIKE ?)
+         ORDER BY COALESCE(a.order_index, 0) ASC, a.created_at ASC, a.title ASC
+         LIMIT ? OFFSET ?`,
+        [
+          ctx.profileId,
+          archFlag,
+          hub?.id ?? null,
+          hub?.id ?? null,
+          hub?.category_id ?? null,
+          pubFlag,
+          resolvedCol?.id ?? null,
+          resolvedCol?.id ?? null,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          limit,
+          offset
+        ]
+      );
+      const items = rows.map((r) => {
+        const effSlug = r.cms_slug || "blog";
+        const description = typeof r.seo_description === "string" && r.seo_description.trim() || r.excerpt || null;
+        return {
           id: r.id,
           title: r.title,
           slug: r.slug,
-          excerpt: r.excerpt,
-          content_type: r.category_id,
-          published: Boolean(r.published),
-          word_count: r.word_count,
-          created_at: r.created_at
+          subtitle: r.subtitle ?? null,
+          description,
+          excerpt: r.excerpt ?? null,
+          seo_title: r.seo_title ?? null,
+          seo_description: r.seo_description ?? null,
+          ai_summary: r.ai_summary ?? null,
+          cms_slug: r.cms_slug ?? null,
+          cms_id: r.cms_id ?? null,
+          category_id: r.category_id ?? null,
+          collection_id: r.collection_id ?? null,
+          collection_title: r.collection_title ?? null,
+          collection_slug: r.collection_slug ?? null,
+          status: r.published === 1 ? "published" : "draft",
+          archived: Boolean(r.archived),
+          order_index: Number(r.order_index || 0),
+          hidden: Boolean(r.hidden),
+          word_count: r.word_count ?? null,
+          reading_time_mins: r.reading_time_mins ?? null,
+          date: r.date ?? null,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+          public_url_hint: buildPublicUrlHint(effSlug, r.slug, r.collection_slug)
+        };
+      });
+      const collections = await query(
+        `SELECT id, title, slug, category_id, category_slug, parent_id, COALESCE(order_index, sort_order, 0) AS order_index, sort_order
+         FROM collections
+         WHERE (profile_id = ? OR profile_id IS NULL)
+           AND COALESCE(archived, 0) = 0
+           AND COALESCE(is_active, 1) = 1
+           AND (? IS NULL OR category_id = ? OR LOWER(COALESCE(category_slug, '')) = LOWER(?))
+         ORDER BY COALESCE(order_index, sort_order, 0) ASC, title ASC
+         LIMIT 500`,
+        [ctx.profileId, hub?.category_id ?? null, hub?.category_id ?? null, hub?.slug ?? null]
+      );
+      const hasMore = offset + items.length < total;
+      return {
+        total,
+        count: items.length,
+        limit,
+        offset,
+        has_more: hasMore,
+        next_offset: hasMore ? offset + items.length : null,
+        filtered_content_type: hub?.slug ?? null,
+        items,
+        collections: collections.map((c) => ({
+          id: c.id,
+          title: c.title,
+          slug: c.slug,
+          category_id: c.category_id ?? null,
+          category_slug: c.category_slug ?? null,
+          parent_id: c.parent_id ?? null,
+          order_index: Number(c.order_index || 0),
+          sort_order: Number(c.sort_order ?? c.order_index ?? 0)
         }))
       };
     }
@@ -2476,130 +2946,671 @@ var contentTools = [
       properties: {
         content_id_or_slug: { type: "string", description: "Content ID (e.g. 'post_...') or URL slug." },
         content_type: { type: "string", description: "Optional hub slug filter." },
-        cms_id: { type: "string", description: "Optional target CMS UUID filter." }
+        cms_id: { type: "string", description: "Optional target CMS UUID filter." },
+        include_archived: { type: "boolean", default: false }
       },
       required: ["content_id_or_slug"]
     },
     handler: async (args, ctx) => {
-      const profileId = ctx.profileId;
-      const ref = String(args.content_id_or_slug).trim();
+      const target = optionalStr(args, ["content_id_or_slug", "id", "slug", "post_id"]);
+      if (!target) throw new Error("Missing required field: content_id_or_slug");
+      const hint = optionalStr(args, ["content_type", "cms_slug", "cms_id", "type"]);
+      const includeArchived = parseBoolFlag(args.include_archived) === 1;
+      const found = await findContentRow(ctx.profileId, target, hint, includeArchived);
       const rows = await query(
-        "SELECT * FROM content WHERE profile_id = ? AND (id = ? OR slug = ?) LIMIT 1",
-        [profileId, ref, ref]
+        `SELECT a.id, a.cms_id, a.category_id, a.collection_id, a.slug, a.title, a.subtitle,
+                a.excerpt, a.content, a.hero_image_url, a.media_id, a.cta_button_text, a.cta_button_url,
+                a.additional_details, a.faqs, a.ai_summary, a.seo_title, a.seo_description, a.seo_keywords,
+                a.date, a.published, a.hidden, COALESCE(a.archived, 0) AS archived, a.hide_author,
+                a.word_count, a.reading_time_mins, a.created_at, a.updated_at,
+                h.slug AS cms_slug, c.title AS collection_title, c.slug AS collection_slug,
+                COALESCE(a.order_index, 0) AS order_index
+         FROM content a
+         LEFT JOIN cms h ON h.id = a.cms_id
+         LEFT JOIN collections c ON c.id = a.collection_id
+         WHERE a.id = ? AND a.profile_id = ? LIMIT 1`,
+        [found.id, ctx.profileId]
       );
-      if (rows.length === 0) {
-        throw new Error(`Content not found with identifier: ${ref}`);
+      if (rows.length === 0) throw new Error(`Content entry '${target}' not found`);
+      const r = rows[0];
+      let additionalDetails = [];
+      let faqs = {};
+      try {
+        additionalDetails = JSON.parse(r.additional_details || "[]");
+      } catch {
       }
-      const row = rows[0];
+      try {
+        faqs = JSON.parse(r.faqs || "{}");
+      } catch {
+      }
+      const effSlug = r.cms_slug || "blog";
       return {
-        id: row.id,
-        title: row.title,
-        slug: row.slug,
-        body_html: row.body_html,
-        excerpt: row.excerpt,
-        ai_summary: row.ai_summary,
-        hero_image_url: row.hero_image_url,
-        content_type: row.category_id,
-        published: Boolean(row.published),
-        word_count: row.word_count,
-        reading_time_mins: row.reading_time_mins,
-        seo_title: row.seo_title,
-        seo_description: row.seo_description
+        id: r.id,
+        cms_id: r.cms_id ?? null,
+        cms_slug: r.cms_slug ?? null,
+        category_id: r.category_id ?? null,
+        collection_id: r.collection_id ?? null,
+        collection_title: r.collection_title ?? null,
+        collection_slug: r.collection_slug ?? null,
+        slug: r.slug,
+        title: r.title,
+        subtitle: r.subtitle ?? null,
+        description: typeof r.seo_description === "string" && r.seo_description.trim() || r.excerpt || null,
+        excerpt: r.excerpt ?? null,
+        content: r.content ?? null,
+        hero_image_url: r.hero_image_url ?? null,
+        media_id: r.media_id ?? null,
+        cta_button_text: r.cta_button_text ?? null,
+        cta_button_url: r.cta_button_url ?? null,
+        additional_details: additionalDetails,
+        faqs,
+        ai_summary: r.ai_summary ?? null,
+        seo_title: r.seo_title ?? null,
+        seo_description: r.seo_description ?? null,
+        seo_keywords: r.seo_keywords ?? null,
+        date: r.date ?? null,
+        status: r.published === 1 ? "published" : "draft",
+        published: r.published === 1,
+        archived: Boolean(r.archived),
+        order_index: Number(r.order_index || 0),
+        hidden: Boolean(r.hidden),
+        hide_author: Boolean(r.hide_author),
+        word_count: r.word_count ?? null,
+        reading_time_mins: r.reading_time_mins ?? null,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+        public_url_hint: buildPublicUrlHint(effSlug, r.slug, r.collection_slug)
       };
     }
   },
   {
     name: "content_update",
     domain: "content",
-    description: "Update an existing blog post, newsletter, doc, guide, or custom hub entry (HTML body, title, slug, collection, publish status, CTA, SEO).",
+    description: "Update an existing blog post, newsletter, doc, guide, or custom hub entry (HTML body, title, subtitle, slug, collection, order_index, publish/archive status, CTA, SEO, FAQs, or additional_details).",
     inputSchema: {
       type: "object",
       properties: {
         content_id_or_slug: { type: "string", description: "Target content ID or URL slug." },
+        content_type: { type: "string" },
+        cms_id: { type: "string" },
+        move_to_content_type: { type: "string" },
+        move_to_cms_id: { type: "string" },
         title: { type: "string" },
+        subtitle: { type: "string" },
         slug: { type: "string" },
         body_html: { type: "string" },
         collection: { type: "string" },
+        collection_parent: { type: "string" },
+        collection_order: { type: "integer" },
+        parent_collection_order: { type: "integer" },
         excerpt: { type: "string" },
         ai_summary: { type: "string" },
         hero_image_url: { type: "string" },
+        media_id: { type: "string" },
         cta_button_text: { type: "string" },
         cta_button_url: { type: "string" },
+        additional_details: { type: "array", items: { type: "object" } },
+        faqs: { type: "array", items: { type: "object" } },
         seo_title: { type: "string" },
         seo_description: { type: "string" },
         seo_keywords: { type: "string" },
+        date: { type: "string" },
+        order_index: { type: "integer" },
         status: { type: "string", enum: ["draft", "publish", "published"] },
         published: { type: "boolean" },
         hidden: { type: "boolean" },
-        hide_author: { type: "boolean" }
+        hide_author: { type: "boolean" },
+        archived: { type: "boolean" }
       },
       required: ["content_id_or_slug"]
     },
     handler: async (args, ctx) => {
-      const profileId = ctx.profileId;
-      const ref = String(args.content_id_or_slug).trim();
-      const rows = await query("SELECT id FROM content WHERE profile_id = ? AND (id = ? OR slug = ?) LIMIT 1", [
-        profileId,
-        ref,
-        ref
-      ]);
-      if (rows.length === 0) {
-        throw new Error(`Content not found with identifier: ${ref}`);
+      const target = optionalStr(args, ["content_id_or_slug", "id", "slug", "post_id"]);
+      if (!target) throw new Error("Missing required field: content_id_or_slug");
+      const hint = optionalStr(args, ["content_type", "cms_slug", "cms_id", "type"]);
+      const allowArchived = args.archived !== void 0 || parseBoolFlag(args.include_archived) === 1;
+      const existing = await findContentRow(ctx.profileId, target, hint, allowArchived);
+      const moveType = optionalStr(args, ["move_to_content_type", "target_content_type", "move_to_cms_slug", "move_to_cms_id"]);
+      const targetHub = moveType ? await resolveCmsHub(ctx.profileId, moveType) : void 0;
+      const effCatId = targetHub?.category_id || existing.category_id || "cat_35";
+      const effHubSlug = targetHub?.slug || existing.hub_slug || "blog";
+      const newSlugRaw = optionalStr(args, ["slug"]);
+      const newSlug = newSlugRaw ? await ensureUniqueContentSlug(ctx.profileId, effCatId, newSlugRaw, existing.id) : null;
+      const rawBody = optionalStr(args, ["body_html", "content", "body_or_brief", "body"]);
+      const newBody = rawBody ? ensureHtmlBody(rawBody) : null;
+      const [newWc, newRt] = newBody ? computeWordsAndTime(newBody) : [null, null];
+      const parentArg = optionalStr(args, ["collection_parent", "parent_collection", "parent_id"]);
+      const parentOrd = parseOrderInt(args.parent_collection_order ?? args.collection_parent_order);
+      const resolvedParent = parentArg ? await resolveOrCreateCollection(ctx.profileId, effCatId, effHubSlug, parentArg, void 0, parentOrd) : void 0;
+      const colArg = optionalStr(args, ["collection", "collection_id"]);
+      const colOrd = parseOrderInt(args.collection_order ?? args.collection_order_index);
+      const newCol = colArg ? await resolveOrCreateCollection(ctx.profileId, effCatId, effHubSlug, colArg, resolvedParent?.id, colOrd) : void 0;
+      const newOrd = parseOrderInt(args.order_index ?? args.order) ?? null;
+      const newPub = parseBoolFlag(args.published) ?? parseBoolFlag(args.status) ?? null;
+      const newHidden = parseBoolFlag(args.hidden) ?? null;
+      const newHideAuthor = parseBoolFlag(args.hide_author) ?? null;
+      const newArchived = parseBoolFlag(args.archived) ?? null;
+      await execute(
+        `UPDATE content SET
+           updated_by         = ?,
+           cms_id             = COALESCE(?, cms_id),
+           category_id        = COALESCE(?, category_id),
+           collection_id      = COALESCE(?, collection_id),
+           title              = COALESCE(?, title),
+           subtitle           = COALESCE(?, subtitle),
+           slug               = COALESCE(?, slug),
+           content            = COALESCE(?, content),
+           word_count         = COALESCE(?, word_count),
+           reading_time_mins  = COALESCE(?, reading_time_mins),
+           excerpt            = COALESCE(?, excerpt),
+           ai_summary         = COALESCE(?, ai_summary),
+           hero_image_url     = COALESCE(?, hero_image_url),
+           media_id           = COALESCE(?, media_id),
+           cta_button_text    = COALESCE(?, cta_button_text),
+           cta_button_url     = COALESCE(?, cta_button_url),
+           additional_details = COALESCE(?, additional_details),
+           faqs               = COALESCE(?, faqs),
+           seo_title          = COALESCE(?, seo_title),
+           seo_description    = COALESCE(?, seo_description),
+           seo_keywords       = COALESCE(?, seo_keywords),
+           date               = COALESCE(?, date),
+           published          = COALESCE(?, published),
+           hidden             = COALESCE(?, hidden),
+           hide_author        = COALESCE(?, hide_author),
+           archived           = COALESCE(?, archived),
+           archived_at        = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,
+           order_index        = COALESCE(?, order_index),
+           updated_at         = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+         WHERE id = ? AND profile_id = ?`,
+        [
+          AGENT_USER_ID,
+          targetHub?.id ?? null,
+          targetHub?.category_id ?? null,
+          newCol?.id ?? null,
+          optionalStr(args, ["title"]) ?? null,
+          optionalStr(args, ["subtitle"]) ?? null,
+          newSlug,
+          newBody,
+          newWc,
+          newRt,
+          optionalStr(args, ["excerpt", "description"]) ?? null,
+          optionalStr(args, ["ai_summary"]) ?? null,
+          optionalStr(args, ["hero_image_url"]) ?? null,
+          optionalStr(args, ["media_id"]) ?? null,
+          optionalStr(args, ["cta_button_text"]) ?? null,
+          optionalStr(args, ["cta_button_url"]) ?? null,
+          args.additional_details !== void 0 ? normalizeAdditionalDetails(args.additional_details) : null,
+          args.faqs !== void 0 || args.faq !== void 0 ? normalizeFaqs(args.faqs ?? args.faq) : null,
+          optionalStr(args, ["seo_title"]) ?? null,
+          optionalStr(args, ["seo_description", "description"]) ?? null,
+          optionalStr(args, ["seo_keywords"]) ?? null,
+          optionalStr(args, ["date"]) ?? null,
+          newPub,
+          newHidden,
+          newHideAuthor,
+          newArchived,
+          newArchived,
+          newArchived,
+          newOrd,
+          existing.id,
+          ctx.profileId
+        ]
+      );
+      const getDef = contentTools.find((t) => t.name === "content_get");
+      const updated = await getDef.handler({ content_id_or_slug: existing.id, include_archived: true }, ctx);
+      return {
+        updated: true,
+        id: updated.id,
+        post_id: updated.id,
+        cms_slug: updated.cms_slug,
+        collection_id: updated.collection_id,
+        collection_title: updated.collection_title,
+        title: updated.title,
+        subtitle: updated.subtitle,
+        slug: updated.slug,
+        status: updated.status,
+        archived: updated.archived,
+        order_index: updated.order_index,
+        word_count: updated.word_count,
+        reading_time_mins: updated.reading_time_mins,
+        public_url_hint: updated.public_url_hint
+      };
+    }
+  },
+  {
+    name: "content_delete",
+    domain: "content",
+    description: "Soft-archive one or more content entries (sets archived = 1 and published = 0, never hard-deletes) by ID or slug.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content_id_or_slug: { type: "string" },
+        content_ids: { type: "array", items: { type: "string" } },
+        content_type: { type: "string" }
       }
-      const id = rows[0].id;
-      const updates = [];
-      const params = [];
-      const stringFields = [
-        "title",
-        "slug",
-        "body_html",
-        "collection",
-        "excerpt",
-        "ai_summary",
-        "hero_image_url",
-        "cta_button_text",
-        "cta_button_url",
-        "seo_title",
-        "seo_description",
-        "seo_keywords"
-      ];
-      for (const field of stringFields) {
-        if (args[field] !== void 0) {
-          const col = field === "collection" ? "collection_id" : field;
-          updates.push(`${col} = ?`);
-          params.push(args[field]);
+    },
+    handler: async (args, ctx) => {
+      const hint = optionalStr(args, ["content_type", "cms_slug", "cms_id", "type"]);
+      const targets = [];
+      const single = optionalStr(args, ["content_id_or_slug", "id", "slug", "post_id"]);
+      if (single) targets.push(single);
+      if (Array.isArray(args.content_ids)) {
+        for (const item of args.content_ids) {
+          if (typeof item === "string" && item.trim() && !targets.includes(item.trim())) {
+            targets.push(item.trim());
+          }
         }
       }
-      if (args.published !== void 0) {
-        updates.push("published = ?");
-        params.push(args.published ? 1 : 0);
-      } else if (args.status !== void 0) {
-        updates.push("published = ?");
-        params.push(args.status === "publish" || args.status === "published" ? 1 : 0);
+      if (targets.length === 0) throw new Error("Missing required field: content_id_or_slug or content_ids");
+      const ids = [];
+      for (const target of targets) {
+        const found = await findContentRow(ctx.profileId, target, hint, true);
+        await execute(
+          `UPDATE content
+           SET archived = 1,
+               published = 0,
+               archived_at = COALESCE(archived_at, strftime('%s','now')),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),
+               updated_by = ?
+           WHERE id = ? AND profile_id = ?`,
+          [AGENT_USER_ID, found.id, ctx.profileId]
+        );
+        ids.push(found.id);
       }
-      if (args.hidden !== void 0) {
-        updates.push("hidden = ?");
-        params.push(args.hidden ? 1 : 0);
+      return { deleted: true, archived: true, count: ids.length, ids };
+    }
+  },
+  {
+    name: "content_reorder",
+    domain: "content",
+    description: "Bulk-reorder content entries (update order_index and optionally move between collections).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content_type: { type: "string" },
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              content_id_or_slug: { type: "string" },
+              order_index: { type: "integer" },
+              collection: { type: "string" }
+            },
+            required: ["content_id_or_slug", "order_index"]
+          }
+        }
+      },
+      required: ["items"]
+    },
+    handler: async (args, ctx) => {
+      const items = Array.isArray(args.items) ? args.items : Array.isArray(args.orders) ? args.orders : [];
+      if (items.length === 0) throw new Error("Missing required non-empty array: items");
+      const hint = optionalStr(args, ["content_type", "cms_slug", "cms_id", "type"]);
+      const updated = [];
+      for (const entry of items) {
+        const target = String(entry?.content_id_or_slug ?? entry?.id ?? entry?.slug ?? "").trim();
+        const orderIndex = parseOrderInt(entry?.order_index ?? entry?.order);
+        if (!target) throw new Error("Each reorder item must include content_id_or_slug, id, or slug");
+        if (orderIndex === void 0) throw new Error(`Missing integer order_index for '${target}'`);
+        const found = await findContentRow(ctx.profileId, target, hint, true);
+        const colArg = typeof (entry?.collection ?? entry?.collection_id) === "string" ? String(entry.collection ?? entry.collection_id).trim() : "";
+        const nextCol = colArg ? await findExistingCollection(ctx.profileId, colArg, found.category_id || void 0, found.hub_slug || void 0) : void 0;
+        await execute(
+          `UPDATE content
+           SET order_index = ?,
+               collection_id = COALESCE(?, collection_id),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now'),
+               updated_by = ?
+           WHERE id = ? AND profile_id = ?`,
+          [orderIndex, nextCol?.id ?? null, AGENT_USER_ID, found.id, ctx.profileId]
+        );
+        updated.push({ id: found.id, order_index: orderIndex, collection_id: nextCol?.id ?? null });
       }
-      if (args.hide_author !== void 0) {
-        updates.push("hide_author = ?");
-        params.push(args.hide_author ? 1 : 0);
+      return { reordered: true, updated_count: updated.length, items: updated };
+    }
+  },
+  {
+    name: "collection_list",
+    domain: "content",
+    description: "List all content collections and subcollections (with parent_id, order_index, sort_order, and item_count).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content_type: { type: "string" },
+        parent_id: { type: "string" },
+        include_archived: { type: "boolean", default: false },
+        limit: { type: "integer" },
+        offset: { type: "integer", default: 0 }
       }
-      if (args.body_html) {
-        const words = args.body_html.replace(/<[^>]+>/g, " ").trim().split(/\s+/).filter(Boolean);
-        updates.push("word_count = ?", "reading_time_mins = ?");
-        params.push(words.length, Math.max(1, Math.ceil(words.length / 200)));
-      }
-      if (updates.length === 0) {
-        return { id, status: "no_changes" };
-      }
-      updates.push("updated_at = strftime('%s','now')");
-      params.push(id, profileId);
-      await execute(`UPDATE content SET ${updates.join(", ")} WHERE id = ? AND profile_id = ?`, params);
+    },
+    handler: async (args, ctx) => {
+      const filterType = optionalStr(args, ["content_type", "cms_slug", "cms_id", "type", "hub"]);
+      const hub = filterType ? await resolveCmsHub(ctx.profileId, filterType) : void 0;
+      const parentArg = optionalStr(args, ["parent_id", "parent"]);
+      const parent = parentArg ? await findExistingCollection(ctx.profileId, parentArg, hub?.category_id, hub?.slug) : void 0;
+      const includeArchived = parseBoolFlag(args.include_archived) === 1 ? 1 : 0;
+      const limit = Math.min(Math.max(Number(args.limit || 200), 1), 500);
+      const offset = Math.max(Number(args.offset || 0), 0);
+      const rows = await query(
+        `SELECT c.id, c.profile_id, c.parent_id, c.title, c.slug, c.description, c.icon,
+                c.category_id, c.category_slug, COALESCE(c.order_index, c.sort_order, 0) AS ord,
+                c.sort_order, COALESCE(c.archived, 0) AS archived,
+                (SELECT COUNT(*) FROM content a WHERE a.collection_id = c.id AND a.profile_id = ? AND COALESCE(a.archived, 0) = 0) AS item_count
+         FROM collections c
+         WHERE (c.profile_id = ? OR c.profile_id IS NULL)
+           AND (? = 1 OR COALESCE(c.archived, 0) = 0)
+           AND (? IS NULL OR c.category_id = ? OR LOWER(COALESCE(c.category_slug, '')) = LOWER(?))
+           AND (? IS NULL OR c.parent_id = ?)
+         ORDER BY COALESCE(c.parent_id, '') ASC, ord ASC, c.title ASC
+         LIMIT ? OFFSET ?`,
+        [
+          ctx.profileId,
+          ctx.profileId,
+          includeArchived,
+          hub?.category_id ?? null,
+          hub?.category_id ?? null,
+          hub?.slug ?? null,
+          parent?.id ?? null,
+          parent?.id ?? null,
+          limit,
+          offset
+        ]
+      );
+      const collections = rows.map((r) => ({
+        id: r.id,
+        profile_id: r.profile_id ?? null,
+        parent_id: r.parent_id ?? null,
+        title: r.title,
+        slug: r.slug,
+        description: r.description ?? null,
+        icon: r.icon ?? null,
+        category_id: r.category_id ?? null,
+        category_slug: r.category_slug ?? null,
+        order_index: Number(r.ord || 0),
+        sort_order: Number(r.sort_order ?? r.ord ?? 0),
+        archived: Boolean(r.archived),
+        item_count: Number(r.item_count || 0)
+      }));
+      return { count: collections.length, filtered_content_type: hub?.slug ?? null, collections };
+    }
+  },
+  {
+    name: "collection_create",
+    domain: "content",
+    description: "Create a new CMS collection or subcollection with explicit order_index and sort_order.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        slug: { type: "string" },
+        content_type: { type: "string" },
+        parent_id: { type: "string" },
+        description: { type: "string" },
+        icon: { type: "string" },
+        order_index: { type: "integer", default: 0 }
+      },
+      required: ["title"]
+    },
+    handler: async (args, ctx) => {
+      const title = optionalStr(args, ["title", "name"]);
+      if (!title) throw new Error("Missing required field: title");
+      const hub = await resolveCmsHub(ctx.profileId, optionalStr(args, ["content_type", "cms_slug", "cms_id", "category_id", "type", "hub"]) || "docs");
+      const parentArg = optionalStr(args, ["parent_id", "parent", "collection_parent"]);
+      const parent = parentArg ? await findExistingCollection(ctx.profileId, parentArg, hub.category_id, hub.slug) : void 0;
+      const uniqueSlug = await ensureUniqueCollectionSlug(ctx.profileId, optionalStr(args, ["slug"]) || title, hub.slug);
+      const ord = parseOrderInt(args.order_index ?? args.order ?? args.sort_order) ?? 0;
+      const colId = generateId("col");
+      await execute(
+        `INSERT INTO collections
+           (id, profile_id, parent_id, title, slug, description, icon, sort_order, order_index,
+            category_id, category_slug, is_active, archived, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, strftime('%Y-%m-%dT%H:%M:%SZ','now'), strftime('%Y-%m-%dT%H:%M:%SZ','now'))`,
+        [
+          colId,
+          ctx.profileId,
+          parent?.id ?? null,
+          title,
+          uniqueSlug,
+          optionalStr(args, ["description"]) ?? null,
+          optionalStr(args, ["icon"]) ?? null,
+          ord,
+          ord,
+          hub.category_id,
+          hub.slug
+        ]
+      );
       return {
-        id,
-        status: "updated",
-        updated_fields: Object.keys(args).filter((k) => k !== "content_id_or_slug")
+        created: true,
+        id: colId,
+        parent_id: parent?.id ?? null,
+        title,
+        slug: uniqueSlug,
+        description: optionalStr(args, ["description"]) ?? null,
+        icon: optionalStr(args, ["icon"]) ?? null,
+        category_id: hub.category_id,
+        category_slug: hub.slug,
+        order_index: ord,
+        sort_order: ord
+      };
+    }
+  },
+  {
+    name: "collection_update",
+    domain: "content",
+    description: "Update a collection's title, slug, parent_id, description, icon, order_index/sort_order, or archive status.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        collection_id_or_slug: { type: "string" },
+        content_type: { type: "string" },
+        title: { type: "string" },
+        slug: { type: "string" },
+        parent_id: { type: ["string", "null"] },
+        description: { type: "string" },
+        icon: { type: "string" },
+        order_index: { type: "integer" },
+        archived: { type: "boolean" }
+      },
+      required: ["collection_id_or_slug"]
+    },
+    handler: async (args, ctx) => {
+      const target = optionalStr(args, ["collection_id_or_slug", "id", "slug", "collection"]);
+      if (!target) throw new Error("Missing required field: collection_id_or_slug");
+      const typeArg = optionalStr(args, ["content_type", "cms_slug", "cms_id", "category_id", "type"]);
+      const hintHub = typeArg ? await resolveCmsHub(ctx.profileId, typeArg) : void 0;
+      const existing = await findExistingCollection(ctx.profileId, target, hintHub?.category_id, hintHub?.slug);
+      const newSlugRaw = optionalStr(args, ["slug"]);
+      const newSlug = newSlugRaw ? await ensureUniqueCollectionSlug(ctx.profileId, newSlugRaw, hintHub?.slug || "", existing.id) : null;
+      const newOrd = parseOrderInt(args.order_index ?? args.order ?? args.sort_order) ?? null;
+      const newArchived = parseBoolFlag(args.archived) ?? null;
+      const rawParent = args.parent_id !== void 0 ? args.parent_id : args.parent;
+      const clearParent = rawParent === null || typeof rawParent === "string" && !rawParent.trim();
+      let newParentId = null;
+      if (!clearParent) {
+        const pArg = optionalStr(args, ["parent_id", "parent", "collection_parent"]);
+        if (pArg) {
+          const p = await findExistingCollection(ctx.profileId, pArg, hintHub?.category_id, hintHub?.slug);
+          if (p.id === existing.id) throw new Error("A collection cannot be its own parent");
+          newParentId = p.id;
+        }
+      }
+      await execute(
+        `UPDATE collections SET
+           profile_id    = ?,
+           parent_id     = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(?, parent_id) END,
+           title         = COALESCE(?, title),
+           slug          = COALESCE(?, slug),
+           description   = COALESCE(?, description),
+           icon          = COALESCE(?, icon),
+           category_id   = COALESCE(?, category_id),
+           category_slug = COALESCE(?, category_slug),
+           order_index   = COALESCE(?, order_index),
+           sort_order    = COALESCE(?, sort_order),
+           archived      = COALESCE(?, archived),
+           is_active     = CASE WHEN ? = 1 THEN 0 WHEN ? = 0 THEN 1 ELSE is_active END,
+           archived_at   = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,
+           updated_at    = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+         WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`,
+        [
+          ctx.profileId,
+          clearParent ? 1 : 0,
+          newParentId,
+          optionalStr(args, ["title", "name"]) ?? null,
+          newSlug,
+          optionalStr(args, ["description"]) ?? null,
+          optionalStr(args, ["icon"]) ?? null,
+          hintHub?.category_id ?? null,
+          hintHub?.slug ?? null,
+          newOrd,
+          newOrd,
+          newArchived,
+          newArchived,
+          newArchived,
+          newArchived,
+          newArchived,
+          existing.id,
+          ctx.profileId
+        ]
+      );
+      const rows = await query(
+        `SELECT id, parent_id, title, slug, description, icon, category_id, category_slug, COALESCE(order_index, sort_order, 0) AS ord, sort_order, COALESCE(archived, 0) AS archived
+         FROM collections WHERE id = ? LIMIT 1`,
+        [existing.id]
+      );
+      const r = rows[0];
+      return {
+        updated: true,
+        id: r.id,
+        parent_id: r.parent_id ?? null,
+        title: r.title,
+        slug: r.slug,
+        description: r.description ?? null,
+        icon: r.icon ?? null,
+        category_id: r.category_id ?? null,
+        category_slug: r.category_slug ?? null,
+        order_index: Number(r.ord || 0),
+        sort_order: Number(r.sort_order ?? r.ord ?? 0),
+        archived: Boolean(r.archived)
+      };
+    }
+  },
+  {
+    name: "collection_reorder",
+    domain: "content",
+    description: "Bulk-reorder collections and subcollections (updates order_index, sort_order, and optional parent_id).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        content_type: { type: "string" },
+        orders: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              collection_id_or_slug: { type: "string" },
+              order_index: { type: "integer" },
+              parent_id: { type: "string" }
+            },
+            required: ["collection_id_or_slug", "order_index"]
+          }
+        }
+      },
+      required: ["orders"]
+    },
+    handler: async (args, ctx) => {
+      const orders = Array.isArray(args.orders) ? args.orders : Array.isArray(args.items) ? args.items : [];
+      if (orders.length === 0) throw new Error("Missing required non-empty array: orders");
+      const typeArg = optionalStr(args, ["content_type", "cms_slug", "cms_id", "category_id", "type"]);
+      const hintHub = typeArg ? await resolveCmsHub(ctx.profileId, typeArg) : void 0;
+      const updated = [];
+      for (const entry of orders) {
+        const target = String(entry?.collection_id_or_slug ?? entry?.id ?? entry?.slug ?? "").trim();
+        const orderIndex = parseOrderInt(entry?.order_index ?? entry?.order ?? entry?.sort_order);
+        if (!target) throw new Error("Each reorder entry must include collection_id_or_slug, id, or slug");
+        if (orderIndex === void 0) throw new Error(`Missing integer order_index for collection '${target}'`);
+        const col = await findExistingCollection(ctx.profileId, target, hintHub?.category_id, hintHub?.slug);
+        const pArg = typeof (entry?.parent_id ?? entry?.parent) === "string" ? String(entry.parent_id ?? entry.parent).trim() : "";
+        const parent = pArg ? await findExistingCollection(ctx.profileId, pArg, hintHub?.category_id, hintHub?.slug) : void 0;
+        await execute(
+          `UPDATE collections
+           SET profile_id = ?, order_index = ?, sort_order = ?, parent_id = COALESCE(?, parent_id), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+           WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`,
+          [ctx.profileId, orderIndex, orderIndex, parent?.id ?? null, col.id, ctx.profileId]
+        );
+        updated.push({ id: col.id, order_index: orderIndex, sort_order: orderIndex, parent_id: parent?.id ?? null });
+      }
+      return { reordered: true, updated_count: updated.length, orders: updated };
+    }
+  },
+  {
+    name: "collection_delete",
+    domain: "content",
+    description: "Soft-archive a collection (sets archived = 1 and is_active = 0, never hard-deletes), optionally reassigning its content items and child collections.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        collection_id_or_slug: { type: "string" },
+        content_type: { type: "string" },
+        reassign_to: { type: "string" },
+        force: { type: "boolean", default: false }
+      },
+      required: ["collection_id_or_slug"]
+    },
+    handler: async (args, ctx) => {
+      const target = optionalStr(args, ["collection_id_or_slug", "id", "slug", "collection"]);
+      if (!target) throw new Error("Missing required field: collection_id_or_slug");
+      const force = parseBoolFlag(args.force) === 1;
+      const typeArg = optionalStr(args, ["content_type", "cms_slug", "cms_id", "category_id", "type"]);
+      const hintHub = typeArg ? await resolveCmsHub(ctx.profileId, typeArg) : void 0;
+      const col = await findExistingCollection(ctx.profileId, target, hintHub?.category_id, hintHub?.slug);
+      const reassignArg = optionalStr(args, ["reassign_to"]);
+      const reassignCol = reassignArg ? await findExistingCollection(ctx.profileId, reassignArg, hintHub?.category_id, hintHub?.slug) : void 0;
+      if (reassignCol?.id === col.id) throw new Error("reassign_to cannot point to the collection being archived");
+      const cRows = await query(
+        `SELECT COUNT(*) AS cnt FROM content WHERE collection_id = ? AND profile_id = ? AND COALESCE(archived, 0) = 0`,
+        [col.id, ctx.profileId]
+      );
+      const chRows = await query(
+        `SELECT COUNT(*) AS cnt FROM collections WHERE parent_id = ? AND (profile_id = ? OR profile_id IS NULL) AND COALESCE(archived, 0) = 0`,
+        [col.id, ctx.profileId]
+      );
+      const contentCount = Number(cRows[0]?.cnt || 0);
+      const childCount = Number(chRows[0]?.cnt || 0);
+      if ((contentCount > 0 || childCount > 0) && !reassignCol && !force) {
+        throw new Error(`Collection '${col.title}' still contains ${contentCount} content item(s) and ${childCount} subcollection(s). Pass reassign_to or force: true to archive it.`);
+      }
+      if (reassignCol) {
+        await execute(
+          `UPDATE content SET collection_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE collection_id = ? AND profile_id = ?`,
+          [reassignCol.id, col.id, ctx.profileId]
+        );
+        await execute(
+          `UPDATE collections SET parent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE parent_id = ? AND (profile_id = ? OR profile_id IS NULL)`,
+          [reassignCol.id, col.id, ctx.profileId]
+        );
+      } else if (force) {
+        await execute(
+          `UPDATE content SET collection_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE collection_id = ? AND profile_id = ?`,
+          [col.id, ctx.profileId]
+        );
+        await execute(
+          `UPDATE collections SET parent_id = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE parent_id = ? AND (profile_id = ? OR profile_id IS NULL)`,
+          [col.id, ctx.profileId]
+        );
+      }
+      await execute(
+        `UPDATE collections SET profile_id = ?, archived = 1, is_active = 0, archived_at = COALESCE(archived_at, strftime('%s','now')), updated_at = strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`,
+        [ctx.profileId, col.id, ctx.profileId]
+      );
+      return {
+        deleted: true,
+        archived: true,
+        id: col.id,
+        title: col.title,
+        reassigned_to: reassignCol?.id ?? null,
+        affected_content: contentCount,
+        affected_children: childCount
       };
     }
   }
@@ -4777,6 +5788,33 @@ function wrapOptUntrusted(raw) {
   if (raw === null || raw === void 0) return null;
   return wrapUntrustedEmailData(String(raw));
 }
+function sanitizeAddrOnly(raw) {
+  const trimmed = raw.trim();
+  const l = trimmed.lastIndexOf("<");
+  const r = trimmed.lastIndexOf(">");
+  if (l !== -1 && r > l + 1) {
+    const inner = trimmed.slice(l + 1, r).trim();
+    if (inner.includes("@") && !/\s/.test(inner)) {
+      return inner.toLowerCase();
+    }
+  }
+  if (trimmed.includes("@") && !/\s/.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  return wrapUntrustedEmailData(trimmed);
+}
+function sanitizeAddrList(addrs) {
+  return addrs.map((s) => sanitizeAddrOnly(String(s ?? "")));
+}
+async function ensureThreadNotHeld(threadId, profileId) {
+  const heldRows = await query(
+    "SELECT COUNT(*) AS cnt FROM inbox_messages WHERE thread_id = ? AND profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')",
+    [threadId, profileId]
+  );
+  if (Number(heldRows[0]?.cnt || 0) > 0) {
+    throw new Error("Refused: thread contains held/suspicious messages \u2014 release them first");
+  }
+}
 function capStr(s, maxChars) {
   const chars = Array.from(s);
   return chars.length <= maxChars ? s : chars.slice(0, maxChars).join("");
@@ -4796,32 +5834,8 @@ function extractCodeFromText(text) {
   const standalone = text.match(/(?<![A-Za-z0-9])\d{6}(?![A-Za-z0-9])/);
   return standalone ? standalone[0] : null;
 }
-async function resolveR2AttachmentUrl(profileId, r2Key) {
-  if (!r2Key || !r2Key.trim()) return null;
-  const cleanKey = r2Key.trim().replace(/^\/+/, "");
-  try {
-    const connRows = await query(
-      "SELECT url, extra FROM connections WHERE (profile_id = ? OR profile_id = '' OR profile_id IS NULL) AND (LOWER(service) LIKE '%r2%' OR LOWER(name) LIKE '%r2%') AND is_active = 1 ORDER BY created_at DESC LIMIT 1",
-      [profileId]
-    );
-    const row = connRows[0];
-    if (!row) return null;
-    let pub = String(row.url || "").trim();
-    if (row.extra) {
-      try {
-        const extra = JSON.parse(row.extra);
-        const exPub = String(extra?.public_url || "").trim();
-        if (exPub && exPub !== "null") pub = exPub;
-      } catch {
-      }
-    }
-    if (!pub || pub === "null") return null;
-    const base = pub.replace(/\/+$/, "");
-    const prefix = base.startsWith("http://") || base.startsWith("https://") ? base : `https://${base}`;
-    return `${prefix}/${cleanKey}`;
-  } catch {
-    return null;
-  }
+async function resolveR2AttachmentUrl(_profileId, _r2Key) {
+  return null;
 }
 var inboxTools = [
   {
@@ -4842,6 +5856,7 @@ var inboxTools = [
       const category = String(args.category || "").trim();
       if (!threadId) throw new Error("Missing required field: thread_id");
       if (!category) throw new Error("Missing required field: category");
+      await ensureThreadNotHeld(threadId, profileId);
       await loadThreadMeta(threadId, profileId);
       await execute(
         "UPDATE inbox_threads SET category = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -4876,6 +5891,7 @@ var inboxTools = [
         throw new Error(`Invalid state '${state}' \u2014 must be none|needs_reply|awaiting|done|snoozed`);
       }
       const snoozedUntil = state === "snoozed" && args.snoozed_until !== void 0 && args.snoozed_until !== null ? Number(args.snoozed_until) : null;
+      await ensureThreadNotHeld(threadId, profileId);
       await loadThreadMeta(threadId, profileId);
       await execute(
         "UPDATE inbox_threads SET state = ?, snoozed_until = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -4902,6 +5918,7 @@ var inboxTools = [
       const label = String(args.label || "").trim();
       if (!threadId) throw new Error("Missing required field: thread_id");
       if (!label) throw new Error("Missing required field: label");
+      await ensureThreadNotHeld(threadId, profileId);
       const { labels } = await loadThreadMeta(threadId, profileId);
       if (!labels.includes(label)) {
         labels.push(label);
@@ -4936,6 +5953,7 @@ var inboxTools = [
       if (!VALID_ENTITY_TYPES.has(entityType)) {
         throw new Error(`Invalid entity_type '${entityType}' \u2014 must be customer|vendor|contact`);
       }
+      await ensureThreadNotHeld(threadId, profileId);
       await loadThreadMeta(threadId, profileId);
       await execute(
         "UPDATE inbox_threads SET linked_entity_type = ?, linked_entity_id = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -4980,13 +5998,7 @@ var inboxTools = [
       if (!threadId) throw new Error("Missing required field: thread_id");
       if (!mailboxId) throw new Error("Missing required field: mailbox_id");
       if (!body) throw new Error("Missing required field: body");
-      const heldRows = await query(
-        "SELECT COUNT(*) AS cnt FROM inbox_messages WHERE thread_id = ? AND profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')",
-        [threadId, profileId]
-      );
-      if (Number(heldRows[0]?.cnt || 0) > 0) {
-        throw new Error("Cannot draft reply: thread contains held/suspicious messages \u2014 release them first");
-      }
+      await ensureThreadNotHeld(threadId, profileId);
       const { subject: threadSubject } = await loadThreadMeta(threadId, profileId);
       const mbRows = await query(
         "SELECT address, display_name FROM inbox_mailboxes WHERE id = ? AND profile_id = ? LIMIT 1",
@@ -5132,6 +6144,7 @@ var inboxTools = [
       const profileId = ctx.profileId;
       const threadId = String(args.thread_id || "").trim();
       if (!threadId) throw new Error("Missing required field: thread_id");
+      await ensureThreadNotHeld(threadId, profileId);
       const { labels } = await loadThreadMeta(threadId, profileId);
       const nextLabels = labels.filter((l) => l.toUpperCase() !== "INBOX");
       await execute(
@@ -5175,7 +6188,7 @@ var inboxTools = [
   {
     name: "inbox_tool_save_attachments",
     domain: "inbox",
-    description: "Inspect and record attachment metadata on a message (verifying storage='r2' or 'provider' without violating schema checks).",
+    description: "Inspect and record attachment metadata on a message (R2 attachments stay private with storage='r2' and null public url).",
     inputSchema: {
       type: "object",
       properties: {
@@ -5345,7 +6358,7 @@ var inboxTools = [
           message_count: Number(r.message_count ?? 0),
           linked_entity_type: r.linked_entity_type ?? null,
           linked_entity_id: r.linked_entity_id ?? null,
-          latest_from_addr: r.from_addr ?? null,
+          latest_from_addr: r.from_addr ? sanitizeAddrOnly(String(r.from_addr)) : null,
           latest_from_name: wrapOptUntrusted(r.from_name),
           latest_snippet: wrapOptUntrusted(r.snippet),
           latest_screen_status: r.screen_status ?? null
@@ -5383,7 +6396,18 @@ var inboxTools = [
           "SELECT id, TRIM(first_name || ' ' || COALESCE(last_name,'')) AS name, email, company, phone, job_title, icp_match FROM crm_contacts WHERE id = ? AND profile_id = ? LIMIT 1",
           [tr.linked_entity_id, ctx.profileId]
         );
-        if (cRows.length > 0) linkedContact = cRows[0];
+        if (cRows.length > 0) {
+          const cr = cRows[0];
+          linkedContact = {
+            id: cr.id,
+            name: wrapOptUntrusted(cr.name),
+            email: cr.email ? sanitizeAddrOnly(String(cr.email)) : null,
+            company: wrapOptUntrusted(cr.company),
+            phone: wrapOptUntrusted(cr.phone),
+            job_title: wrapOptUntrusted(cr.job_title),
+            icp_match: wrapOptUntrusted(cr.icp_match)
+          };
+        }
       }
       const mRows = await query(
         `SELECT id, direction, author, from_addr, from_name, to_addrs, subject, snippet,
@@ -5421,9 +6445,9 @@ var inboxTools = [
           id: mr.id,
           direction: mr.direction,
           author: mr.author,
-          from_addr: mr.from_addr,
+          from_addr: sanitizeAddrOnly(String(mr.from_addr || "")),
           from_name: wrapOptUntrusted(mr.from_name),
-          to_addrs: toAddrs,
+          to_addrs: sanitizeAddrList(Array.isArray(toAddrs) ? toAddrs : []),
           subject: wrapOptUntrusted(mr.subject),
           snippet: wrapOptUntrusted(mr.snippet),
           body_text: bodyWrapped,
@@ -5588,6 +6612,7 @@ var inboxTools = [
       const threadId = String(args.thread_id || "").trim();
       const label = String(args.label || "").trim();
       if (!threadId || !label) throw new Error("thread_id and label are required");
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       const { labels } = await loadThreadMeta(threadId, ctx.profileId);
       const next = labels.filter((l) => l.toLowerCase() !== label.toLowerCase());
       await execute(
@@ -5610,6 +6635,7 @@ var inboxTools = [
       const threadId = String(args.thread_id || "").trim();
       const isUnread = Number(args.is_unread ?? 0);
       if (isUnread !== 0 && isUnread !== 1) throw new Error("is_unread must be 0 or 1");
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       await loadThreadMeta(threadId, ctx.profileId);
       await execute(
         "UPDATE inbox_threads SET is_unread = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -5635,6 +6661,7 @@ var inboxTools = [
       const threadId = String(args.thread_id || "").trim();
       const until = Number(args.snoozed_until);
       if (!threadId || !Number.isFinite(until)) throw new Error("thread_id and snoozed_until are required");
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       await loadThreadMeta(threadId, ctx.profileId);
       await execute(
         "UPDATE inbox_threads SET state = 'snoozed', snoozed_until = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -5656,6 +6683,7 @@ var inboxTools = [
       const threadId = String(args.thread_id || "").trim();
       const summary = String(args.summary || "").trim();
       if (!threadId || !summary) throw new Error("thread_id and summary are required");
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       await loadThreadMeta(threadId, ctx.profileId);
       await execute(
         "UPDATE inbox_threads SET agent_summary = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -5824,6 +6852,11 @@ var inboxTools = [
       const prompt = String(args.prompt || "").trim();
       if (!prompt) throw new Error("Missing required field: prompt");
       const actionsJson = args.actions ? typeof args.actions === "string" ? args.actions : JSON.stringify(args.actions) : '[{"type":"run_agent"}]';
+      try {
+        JSON.parse(actionsJson);
+      } catch {
+        throw new Error("actions must be valid JSON");
+      }
       const id = generateId("rule");
       const now = Math.floor(Date.now() / 1e3);
       await execute(
@@ -5943,7 +6976,17 @@ var inboxTools = [
         throw new Error("Agent mailbox creation supports already-connected 'hosted', 'gmail', or 'outlook' mailboxes");
       }
       const purpose = String(args.purpose || "general").trim();
+      if (purpose !== "general" && purpose !== "agent") {
+        throw new Error("Invalid purpose \u2014 must be 'general' or 'agent'");
+      }
       const agentAccess = String(args.agent_access || "draft").trim();
+      if (!["none", "triage", "draft", "send_auto"].includes(agentAccess)) {
+        throw new Error("Invalid agent_access \u2014 must be none|triage|draft|send_auto");
+      }
+      const sendProviderPreview = kind === "hosted" ? String(args.send_provider || "cf_email").trim() : "provider";
+      if (!["provider", "ses", "cf_email", "smtp"].includes(sendProviderPreview)) {
+        throw new Error("Invalid send_provider");
+      }
       const approved = args.approved === true;
       const setupCfRouting = args.setup_cf_routing === true;
       const targetSvc = kind === "hosted" ? "cloudflare" : kind;
@@ -8369,6 +9412,1626 @@ var automationTools = [
   }
 ];
 
+// src/tools/artifacts.ts
+var MAX_ARTIFACT_HTML_BYTES = 2 * 1024 * 1024;
+function containsBase64Media(text) {
+  const lower = text.toLowerCase();
+  for (const prefix of ["data:image/", "data:video/", "data:audio/"]) {
+    let from = 0;
+    while (true) {
+      const idx = lower.indexOf(prefix, from);
+      if (idx === -1) break;
+      const slice = lower.slice(idx, idx + 96);
+      if (slice.includes(";base64,")) return true;
+      from = idx + prefix.length;
+    }
+  }
+  return false;
+}
+function containsExternalScriptSrc(html) {
+  const lower = html.toLowerCase();
+  let from = 0;
+  while (true) {
+    const idx = lower.indexOf("<script", from);
+    if (idx === -1) break;
+    const gt = lower.indexOf(">", idx);
+    if (gt !== -1) {
+      const tag = lower.slice(idx, gt);
+      if (tag.includes("src=") || tag.includes("src =")) return true;
+    }
+    from = idx + 7;
+  }
+  return false;
+}
+function containsGsap(text) {
+  const lower = text.toLowerCase();
+  return lower.includes("gsap") || lower.includes("addgsaptween") || lower.includes("scrolltrigger");
+}
+function normalizeArtifactType(raw) {
+  const lower = raw.trim().toLowerCase();
+  if (lower === "slides" || lower === "slide") return "slides";
+  if (lower === "report" || lower === "reports") return "report";
+  if (lower === "video" || lower === "videos") return "video";
+  if (lower === "carousel" || lower === "carousels") return "carousel";
+  throw new Error(`Invalid artifact type '${raw}'. Must be one of: slides, report, video, carousel.`);
+}
+function validateArtifactContent(artType, html, css, js) {
+  if (!["slides", "report", "video", "carousel"].includes(artType)) {
+    throw new Error(`Invalid artifact type '${artType}'. Must be one of: slides, report, video, carousel.`);
+  }
+  const byteLen = new TextEncoder().encode(html).byteLength;
+  if (byteLen > MAX_ARTIFACT_HTML_BYTES) {
+    throw new Error(`Artifact HTML exceeds 2 MB limit (${byteLen} bytes > ${MAX_ARTIFACT_HTML_BYTES} bytes).`);
+  }
+  if (containsBase64Media(html) || (css ? containsBase64Media(css) : false) || (js ? containsBase64Media(js) : false)) {
+    throw new Error(
+      "Base64-encoded media (data:image|video|audio;base64,...) is not allowed in artifacts. Use R2/HTTPS URLs only."
+    );
+  }
+  if (containsExternalScriptSrc(html)) {
+    throw new Error('External <script src="..."> tags are not permitted in artifacts.');
+  }
+  if (containsGsap(html) || (js ? containsGsap(js) : false)) {
+    throw new Error("GSAP is not permitted in artifacts. Use CSS animations or the Web Animations API.");
+  }
+}
+function slugifyArtifact(raw) {
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64).replace(/-+$/g, "");
+  if (!cleaned) {
+    return `artifact-${generateId("a").slice(-8)}`;
+  }
+  return cleaned;
+}
+function applyExactEdits(source, edits) {
+  if (!Array.isArray(edits) || edits.length === 0) {
+    throw new Error("edits array must contain at least one { old_str, new_str } item");
+  }
+  let buf = source;
+  edits.forEach((edit, idx) => {
+    const oldStr = typeof edit?.old_str === "string" ? edit.old_str : "";
+    const newStr = typeof edit?.new_str === "string" ? edit.new_str : "";
+    if (!oldStr) {
+      throw new Error(`Edit #${idx}: old_str cannot be empty`);
+    }
+    const first = buf.indexOf(oldStr);
+    if (first === -1) {
+      throw new Error(`Edit #${idx}: old_str not found in artifact HTML (all edits aborted; no changes saved)`);
+    }
+    const second = buf.indexOf(oldStr, first + oldStr.length);
+    if (second !== -1) {
+      throw new Error(`Edit #${idx}: old_str matched multiple times (must match exactly once; all edits aborted)`);
+    }
+    buf = buf.slice(0, first) + newStr + buf.slice(first + oldStr.length);
+  });
+  return buf;
+}
+async function ensureArtifactsSchema() {
+  await execute(`CREATE TABLE IF NOT EXISTS artifacts (
+    id TEXT PRIMARY KEY,
+    profile_id TEXT NOT NULL,
+    user_id TEXT NOT NULL DEFAULT 'owner',
+    updated_by TEXT,
+    name TEXT NOT NULL,
+    description TEXT,
+    type TEXT NOT NULL DEFAULT 'report' CHECK (type IN ('slides','report','video','carousel')),
+    domain TEXT,
+    cms_id TEXT,
+    cms_slug TEXT,
+    thumbnail_url TEXT,
+    html TEXT NOT NULL,
+    css TEXT,
+    js TEXT,
+    schema TEXT NOT NULL DEFAULT '[]',
+    metadata TEXT NOT NULL DEFAULT '{}',
+    source TEXT NOT NULL DEFAULT 'manual',
+    source_id TEXT,
+    source_type TEXT,
+    collection TEXT NOT NULL DEFAULT 'Artifacts',
+    agent_id TEXT,
+    session_id TEXT,
+    rev INTEGER NOT NULL DEFAULT 1,
+    prev_html TEXT,
+    slug TEXT,
+    is_published INTEGER NOT NULL DEFAULT 0,
+    is_posted INTEGER NOT NULL DEFAULT 0,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    published_html TEXT,
+    published_at INTEGER,
+    export_url TEXT,
+    created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+    updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
+  )`);
+  await execute(
+    "CREATE INDEX IF NOT EXISTS idx_artifacts_profile ON artifacts (profile_id, is_archived, type, updated_at DESC)"
+  );
+  await execute(
+    "CREATE INDEX IF NOT EXISTS idx_artifacts_domain ON artifacts (profile_id, domain, cms_id, updated_at DESC)"
+  );
+  await execute(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_artifacts_slug ON artifacts (profile_id, slug) WHERE slug IS NOT NULL"
+  );
+  const cols = await query("SELECT name FROM pragma_table_info('artifacts')", []);
+  const existing = new Set(cols.map((c) => String(c.name || "").toLowerCase()));
+  if (existing.size > 0) {
+    const migrations = [
+      ["user_id", "ALTER TABLE artifacts ADD COLUMN user_id TEXT NOT NULL DEFAULT 'owner'"],
+      ["updated_by", "ALTER TABLE artifacts ADD COLUMN updated_by TEXT"],
+      ["description", "ALTER TABLE artifacts ADD COLUMN description TEXT"],
+      ["domain", "ALTER TABLE artifacts ADD COLUMN domain TEXT"],
+      ["cms_id", "ALTER TABLE artifacts ADD COLUMN cms_id TEXT"],
+      ["cms_slug", "ALTER TABLE artifacts ADD COLUMN cms_slug TEXT"],
+      ["thumbnail_url", "ALTER TABLE artifacts ADD COLUMN thumbnail_url TEXT"],
+      ["metadata", "ALTER TABLE artifacts ADD COLUMN metadata TEXT NOT NULL DEFAULT '{}'"],
+      ["source", "ALTER TABLE artifacts ADD COLUMN source TEXT NOT NULL DEFAULT 'manual'"],
+      ["source_id", "ALTER TABLE artifacts ADD COLUMN source_id TEXT"],
+      ["source_type", "ALTER TABLE artifacts ADD COLUMN source_type TEXT"],
+      ["collection", "ALTER TABLE artifacts ADD COLUMN collection TEXT NOT NULL DEFAULT 'Artifacts'"],
+      ["agent_id", "ALTER TABLE artifacts ADD COLUMN agent_id TEXT"],
+      ["session_id", "ALTER TABLE artifacts ADD COLUMN session_id TEXT"],
+      ["rev", "ALTER TABLE artifacts ADD COLUMN rev INTEGER NOT NULL DEFAULT 1"],
+      ["prev_html", "ALTER TABLE artifacts ADD COLUMN prev_html TEXT"],
+      ["slug", "ALTER TABLE artifacts ADD COLUMN slug TEXT"],
+      ["is_published", "ALTER TABLE artifacts ADD COLUMN is_published INTEGER NOT NULL DEFAULT 0"],
+      ["is_posted", "ALTER TABLE artifacts ADD COLUMN is_posted INTEGER NOT NULL DEFAULT 0"],
+      ["is_archived", "ALTER TABLE artifacts ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0"],
+      ["published_html", "ALTER TABLE artifacts ADD COLUMN published_html TEXT"],
+      ["published_at", "ALTER TABLE artifacts ADD COLUMN published_at INTEGER"],
+      ["export_url", "ALTER TABLE artifacts ADD COLUMN export_url TEXT"]
+    ];
+    for (const [col, sql] of migrations) {
+      if (!existing.has(col)) {
+        try {
+          await execute(sql, []);
+        } catch {
+        }
+      }
+    }
+  }
+}
+var artifactTools = [
+  {
+    name: "artifact_list",
+    domain: "artifacts",
+    description: "List created artifacts (slides, report, video, carousel), optionally filtered by type, domain, cms_id, or publish status.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        type: { type: "string", enum: ["slides", "report", "video", "carousel", "all"], description: "Optional type filter" },
+        domain: { type: "string", description: "Optional business domain filter (e.g. 'social', 'shop', 'crm', 'inbox', 'content')" },
+        cms_id: { type: "string", description: "Optional linked CMS item / post / page / campaign ID" },
+        is_published: { type: "integer", enum: [0, 1], description: "Optional publish status filter (1 = published, 0 = draft)" },
+        include_archived: { type: "boolean", description: "Set true to include soft-archived artifacts (default false)" },
+        limit: { type: "integer", description: "Maximum number of rows (default 50)" }
+      }
+    },
+    handler: async (args, ctx) => {
+      await ensureArtifactsSchema();
+      const rawTf = typeof args.type === "string" ? args.type.trim() : "";
+      const tf = rawTf && rawTf.toLowerCase() !== "all" ? normalizeArtifactType(rawTf) : "";
+      const domain = typeof args.domain === "string" ? args.domain.trim().toLowerCase() : "";
+      const cmsId = typeof args.cms_id === "string" ? args.cms_id.trim() : "";
+      const hasIsPub = args.is_published !== void 0 && args.is_published !== null;
+      const isPub = Number(args.is_published) ? 1 : 0;
+      const includeArchived = Boolean(args.include_archived);
+      const limit = Math.max(1, Math.min(200, Number(args.limit || 50)));
+      let sql = `SELECT id, COALESCE(user_id, 'owner') AS user_id, updated_by, name, description, type, domain, cms_id, cms_slug,
+                        COALESCE(metadata, '{}') AS metadata, source, source_id, source_type, collection, agent_id, session_id,
+                        rev, slug, COALESCE(is_published, 0) AS is_published, COALESCE(is_posted, 0) AS is_posted, COALESCE(is_archived, 0) AS is_archived,
+                        export_url, updated_at, created_at
+                 FROM artifacts WHERE profile_id = ?`;
+      const params = [ctx.profileId];
+      if (!includeArchived) {
+        sql += " AND COALESCE(is_archived, 0) = 0";
+      }
+      if (tf) {
+        sql += " AND type = ?";
+        params.push(tf);
+      }
+      if (domain) {
+        sql += " AND domain = ?";
+        params.push(domain);
+      }
+      if (cmsId) {
+        sql += " AND cms_id = ?";
+        params.push(cmsId);
+      }
+      if (hasIsPub) {
+        sql += " AND COALESCE(is_published, 0) = ?";
+        params.push(isPub);
+      }
+      sql += " ORDER BY updated_at DESC LIMIT ?";
+      params.push(limit);
+      const rows = await query(sql, params);
+      return { count: rows.length, artifacts: rows };
+    }
+  },
+  {
+    name: "artifact_get",
+    domain: "artifacts",
+    description: "Fetch an artifact by id or slug, including its current revision (`rev`), metadata, and HTML source.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Artifact ID or slug" }
+      },
+      required: ["id"]
+    },
+    handler: async (args, ctx) => {
+      await ensureArtifactsSchema();
+      const ref = String(args.id || args.slug || "").trim();
+      if (!ref) throw new Error("id or slug is required");
+      const rows = await query(
+        `SELECT id, profile_id, COALESCE(user_id, 'owner') AS user_id, updated_by, name, description, type, domain, cms_id, cms_slug,
+                thumbnail_url, html, css, js, schema, COALESCE(metadata, '{}') AS metadata, source, source_id, source_type,
+                collection, agent_id, session_id, rev, prev_html, slug,
+                COALESCE(is_published, 0) AS is_published, COALESCE(is_posted, 0) AS is_posted, COALESCE(is_archived, 0) AS is_archived,
+                published_html, published_at, export_url, created_at, updated_at
+         FROM artifacts WHERE profile_id = ? AND (id = ? OR slug = ?) LIMIT 1`,
+        [ctx.profileId, ref, ref]
+      );
+      if (rows.length === 0) throw new Error(`Artifact '${ref}' not found`);
+      return rows[0];
+    }
+  },
+  {
+    name: "artifact_create",
+    domain: "artifacts",
+    description: "Create a new self-contained HTML artifact (report, slides deck, carousel, or HyperFrames video). Sets source='agent'.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Human-readable title of the artifact" },
+        description: { type: "string", description: "Short summary or subtitle shown in list/share cards" },
+        type: { type: "string", enum: ["slides", "report", "video", "carousel"], description: "Artifact type" },
+        html: {
+          type: "string",
+          description: "Self-contained HTML5 document (<= 2 MB, no base64 media, no GSAP, no external script src)"
+        },
+        css: { type: "string", description: "Optional additional CSS merged on compose" },
+        js: { type: "string", description: "Optional additional JS merged on compose" },
+        domain: { type: "string", description: "Optional app domain tag (e.g. 'social', 'shop', 'crm', 'inbox', 'content')" },
+        cms_id: { type: "string", description: "Optional linked CMS entity ID" },
+        cms_slug: { type: "string", description: "Optional linked CMS entity slug" },
+        metadata: { type: "object", description: "Optional JSON metadata (aspectRatio, platform, theme, caption, signature)" },
+        source_id: { type: "string", description: "Optional originating record ID" },
+        source_type: { type: "string", description: "Optional originating record type (e.g. 'content', 'social_post', 'campaign')" },
+        agent_id: { type: "string", description: "Optional creating agent/bot ID" },
+        user_id: { type: "string", description: "Optional owner user/staff ID (defaults to 'owner')" },
+        updated_by: { type: "string", description: "Optional last-editor user/staff/agent ID" },
+        slug: { type: "string", description: "Optional URL slug for sharing" },
+        collection: { type: "string", description: "Optional collection label (default: 'Artifacts')" },
+        session_id: { type: "string", description: "Optional chat session ID that created it" }
+      },
+      required: ["name", "type", "html"]
+    },
+    handler: async (args, ctx) => {
+      await ensureArtifactsSchema();
+      const name = String(args.name || "").trim();
+      if (!name) throw new Error("name is required");
+      const rawType = String(args.type || "").trim();
+      if (!rawType) throw new Error("type is required (slides, report, video, carousel)");
+      const artType = normalizeArtifactType(rawType);
+      if (typeof args.html !== "string") throw new Error("html is required");
+      const html = args.html;
+      const css = typeof args.css === "string" ? args.css : null;
+      const js = typeof args.js === "string" ? args.js : null;
+      const description = typeof args.description === "string" && args.description.trim() ? args.description.trim() : null;
+      const domain = typeof args.domain === "string" && args.domain.trim() ? args.domain.trim().toLowerCase() : null;
+      const cmsId = typeof args.cms_id === "string" && args.cms_id.trim() ? args.cms_id.trim() : null;
+      const cmsSlug = typeof args.cms_slug === "string" && args.cms_slug.trim() ? args.cms_slug.trim() : null;
+      const metadata = typeof args.metadata === "string" ? args.metadata.trim() || "{}" : args.metadata && typeof args.metadata === "object" ? JSON.stringify(args.metadata) : "{}";
+      const sourceId = typeof args.source_id === "string" && args.source_id.trim() ? args.source_id.trim() : null;
+      const sourceType = typeof args.source_type === "string" && args.source_type.trim() ? args.source_type.trim() : null;
+      const agentId = typeof args.agent_id === "string" && args.agent_id.trim() ? args.agent_id.trim() : null;
+      const userId = typeof args.user_id === "string" && args.user_id.trim() ? args.user_id.trim() : "owner";
+      const updatedBy = typeof args.updated_by === "string" && args.updated_by.trim() ? args.updated_by.trim() : agentId || "agent";
+      const collection = typeof args.collection === "string" && args.collection.trim() ? args.collection.trim() : "Artifacts";
+      const sessionId = typeof args.session_id === "string" ? args.session_id : null;
+      const slug = typeof args.slug === "string" && args.slug.trim() ? slugifyArtifact(args.slug) : null;
+      validateArtifactContent(artType, html, css, js);
+      const id = generateId("art");
+      await execute(
+        `INSERT INTO artifacts
+         (id, profile_id, user_id, updated_by, name, description, type, domain, cms_id, cms_slug,
+          html, css, js, schema, metadata, source, source_id, source_type, collection, agent_id, session_id,
+          rev, slug, is_published, is_archived, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 'agent', ?, ?, ?, ?, ?, 1, ?, 0, 0, strftime('%s','now'), strftime('%s','now'))`,
+        [
+          id,
+          ctx.profileId,
+          userId,
+          updatedBy,
+          name,
+          description,
+          artType,
+          domain,
+          cmsId,
+          cmsSlug,
+          html,
+          css,
+          js,
+          metadata,
+          sourceId,
+          sourceType,
+          collection,
+          agentId,
+          sessionId,
+          slug
+        ]
+      );
+      return {
+        ok: true,
+        id,
+        user_id: userId,
+        updated_by: updatedBy,
+        name,
+        description,
+        type: artType,
+        domain,
+        cms_id: cmsId,
+        cms_slug: cmsSlug,
+        source: "agent",
+        rev: 1,
+        slug,
+        is_published: 0,
+        is_posted: 0,
+        edit_route: `/dashboard/artifacts/edit/?id=${id}`
+      };
+    }
+  },
+  {
+    name: "artifact_edit",
+    domain: "artifacts",
+    description: "Apply all-or-nothing exact search/replace edits to an artifact HTML document with optimistic concurrency `base_rev`. Copies prior HTML to `prev_html` for one-step undo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Artifact ID" },
+        base_rev: { type: "integer", description: "Expected current revision (`rev`) from artifact_get" },
+        name: { type: "string", description: "Optional updated title" },
+        description: { type: "string", description: "Optional updated summary" },
+        domain: { type: "string", description: "Optional updated domain tag" },
+        cms_id: { type: "string", description: "Optional updated linked CMS ID" },
+        cms_slug: { type: "string", description: "Optional updated linked CMS slug" },
+        metadata: { type: "object", description: "Optional updated JSON metadata" },
+        updated_by: { type: "string", description: "Optional editor user/staff/agent ID" },
+        edits: {
+          type: "array",
+          description: "Ordered list of exact search/replace pairs; each old_str must match exactly once.",
+          items: {
+            type: "object",
+            properties: {
+              old_str: { type: "string" },
+              new_str: { type: "string" }
+            },
+            required: ["old_str", "new_str"]
+          }
+        }
+      },
+      required: ["id", "base_rev", "edits"]
+    },
+    handler: async (args, ctx) => {
+      await ensureArtifactsSchema();
+      const id = String(args.id || "").trim();
+      if (!id) throw new Error("id is required");
+      const baseRev = Number(args.base_rev);
+      if (!Number.isInteger(baseRev)) throw new Error("base_rev is required");
+      if (!Array.isArray(args.edits)) throw new Error("edits array of { old_str, new_str } is required");
+      const rows = await query(
+        `SELECT id, profile_id, name, description, type, domain, cms_id, cms_slug, COALESCE(metadata, '{}') AS metadata,
+                html, css, js, rev, updated_at
+         FROM artifacts WHERE profile_id = ? AND (id = ? OR slug = ?) LIMIT 1`,
+        [ctx.profileId, id, id]
+      );
+      if (rows.length === 0) throw new Error(`Artifact '${id}' not found`);
+      const current = rows[0];
+      if (Number(current.rev) !== baseRev) {
+        return {
+          ok: false,
+          conflict: true,
+          error: `Revision conflict: expected base_rev=${baseRev}, current rev=${current.rev}`,
+          current
+        };
+      }
+      const nextHtml = applyExactEdits(String(current.html || ""), args.edits);
+      validateArtifactContent(String(current.type), nextHtml, current.css, current.js);
+      const nextName = typeof args.name === "string" && args.name.trim() ? args.name.trim() : String(current.name);
+      const nextDesc = typeof args.description === "string" ? args.description.trim() || null : args.description === null ? null : current.description;
+      const nextDomain = typeof args.domain === "string" ? args.domain.trim().toLowerCase() || null : args.domain === null ? null : current.domain;
+      const nextCmsId = typeof args.cms_id === "string" ? args.cms_id.trim() || null : args.cms_id === null ? null : current.cms_id;
+      const nextCmsSlug = typeof args.cms_slug === "string" ? args.cms_slug.trim() || null : args.cms_slug === null ? null : current.cms_slug;
+      const nextMeta = args.metadata !== void 0 ? typeof args.metadata === "string" ? args.metadata.trim() || "{}" : JSON.stringify(args.metadata || {}) : current.metadata;
+      const nextUpdatedBy = typeof args.updated_by === "string" && args.updated_by.trim() ? args.updated_by.trim() : typeof args.agent_id === "string" && args.agent_id.trim() ? args.agent_id.trim() : "agent";
+      const res = await execute(
+        `UPDATE artifacts
+         SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
+             updated_by = ?, export_url = NULL, rev = rev + 1, updated_at = strftime('%s','now')
+         WHERE id = ? AND profile_id = ? AND rev = ?`,
+        [
+          nextHtml,
+          nextName,
+          nextDesc,
+          nextDomain,
+          nextCmsId,
+          nextCmsSlug,
+          nextMeta,
+          nextUpdatedBy,
+          current.id,
+          ctx.profileId,
+          baseRev
+        ]
+      );
+      if (res.rowsAffected === 0) {
+        const latestRows = await query(
+          `SELECT id, profile_id, COALESCE(user_id, 'owner') AS user_id, updated_by, name, description, type, domain, cms_id, cms_slug,
+                  thumbnail_url, html, css, js, schema, COALESCE(metadata, '{}') AS metadata, source, source_id, source_type,
+                  collection, agent_id, session_id, rev, prev_html, slug,
+                  COALESCE(is_published, 0) AS is_published, COALESCE(is_archived, 0) AS is_archived,
+                  published_html, published_at, export_url, created_at, updated_at
+           FROM artifacts WHERE profile_id = ? AND id = ? LIMIT 1`,
+          [ctx.profileId, current.id]
+        );
+        const latest = latestRows[0];
+        return {
+          ok: false,
+          conflict: true,
+          error: `Revision conflict: artifact updated concurrently to rev=${latest?.rev}`,
+          current: latest
+        };
+      }
+      const updatedRows = await query(
+        "SELECT id, name, type, rev, updated_at FROM artifacts WHERE id = ? AND profile_id = ? LIMIT 1",
+        [current.id, ctx.profileId]
+      );
+      const updated = updatedRows[0] || {};
+      return {
+        ok: true,
+        conflict: false,
+        id: current.id,
+        name: updated.name || nextName,
+        type: updated.type || current.type,
+        rev: Number(updated.rev || baseRev + 1),
+        edits_applied: args.edits.length,
+        updated_at: updated.updated_at
+      };
+    }
+  },
+  {
+    name: "artifact_publish",
+    domain: "artifacts",
+    description: "Queue an approval-gated request to publish an artifact at /a/{slug} (creates an awaiting_approval item in agent_tasks).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Artifact ID" },
+        slug: { type: "string", description: "Optional public URL slug" },
+        reason: { type: "string", description: "Summary of what is being shared publicly" }
+      },
+      required: ["id"]
+    },
+    handler: async (args, ctx) => {
+      await ensureArtifactsSchema();
+      const id = String(args.id || "").trim();
+      if (!id) throw new Error("id is required");
+      const rows = await query(
+        "SELECT id, name, type, slug, export_url FROM artifacts WHERE profile_id = ? AND (id = ? OR slug = ?) LIMIT 1",
+        [ctx.profileId, id, id]
+      );
+      if (rows.length === 0) throw new Error(`Artifact '${id}' not found`);
+      const current = rows[0];
+      if (current.type === "video" && !String(current.export_url || "").trim()) {
+        throw new Error("Video artifact must be rendered (artifact_render) to an export_url before publishing.");
+      }
+      const idemKey = `artifact_publish:${current.id}`;
+      const existing = await query(
+        "SELECT id FROM agent_tasks WHERE profile_id = ? AND idempotency_key = ? AND status = 'awaiting_approval' LIMIT 1",
+        [ctx.profileId, idemKey]
+      );
+      if (existing.length > 0) {
+        return {
+          approval_id: existing[0].id,
+          status: "awaiting_approval",
+          action: "artifact_publish",
+          artifact_id: current.id,
+          title: `Publish artifact '${current.name}'`,
+          deduped: true
+        };
+      }
+      const targetSlug = typeof args.slug === "string" && args.slug.trim() ? slugifyArtifact(args.slug) : current.slug || slugifyArtifact(String(current.name));
+      const reason = typeof args.reason === "string" && args.reason.trim() ? args.reason.trim() : "Agent requested public share link for artifact";
+      const taskId = generateId("apr");
+      const title = `Publish ${current.type} '${current.name}'`;
+      const payload = JSON.stringify({
+        tool: "artifact_publish",
+        args: { id: current.id, slug: targetSlug },
+        reason,
+        sources: [`artifacts:${current.id}`]
+      });
+      await execute(
+        `INSERT INTO agent_tasks
+         (id, agent_id, profile_id, title, input, status, task_type, source_id, idempotency_key, created_at, updated_at)
+         VALUES (?, 'artifacts', ?, ?, ?, 'awaiting_approval', 'artifact_publish', ?, ?, strftime('%s','now'), strftime('%s','now'))`,
+        [taskId, ctx.profileId, title, payload, current.id, idemKey]
+      );
+      return {
+        approval_id: taskId,
+        status: "awaiting_approval",
+        action: "artifact_publish",
+        artifact_id: current.id,
+        slug: targetSlug,
+        title,
+        reason,
+        message: "Publish request queued for human approval in Notifications."
+      };
+    }
+  },
+  {
+    name: "artifact_unpublish",
+    domain: "artifacts",
+    description: "Unpublish an artifact (sets is_published = 0).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Artifact ID" }
+      },
+      required: ["id"]
+    },
+    handler: async (args, ctx) => {
+      await ensureArtifactsSchema();
+      const id = String(args.id || "").trim();
+      if (!id) throw new Error("id is required");
+      const rows = await query(
+        "SELECT id FROM artifacts WHERE profile_id = ? AND (id = ? OR slug = ?) LIMIT 1",
+        [ctx.profileId, id, id]
+      );
+      if (rows.length === 0) throw new Error(`Artifact '${id}' not found`);
+      const targetId = rows[0].id;
+      await execute(
+        "UPDATE artifacts SET is_published = 0, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
+        [targetId, ctx.profileId]
+      );
+      return { ok: true, id: targetId, is_published: 0 };
+    }
+  },
+  {
+    name: "artifact_render",
+    domain: "artifacts",
+    description: "Render a 'video' artifact to MP4 using HyperFrames CLI (desktop only) and upload to R2.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Video artifact ID" }
+      },
+      required: ["id"]
+    },
+    handler: async (args, _ctx) => {
+      const id = String(args.id || "").trim();
+      if (!id) throw new Error("id is required");
+      throw new Error(
+        "artifact_render requires the BusinessKit desktop runtime (Node 22.19+, FFmpeg, and hyperframes@0.10.10 CLI). Use the Export/Render button in the BusinessKit desktop app or the in-app desktop agent."
+      );
+    }
+  },
+  {
+    name: "artifact_list_media",
+    domain: "artifacts",
+    description: "List uploaded R2/CDN image, video, and audio assets from the Media Library so artifacts can embed hosted HTTPS URLs (never base64).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        file_type: {
+          type: "string",
+          enum: ["image", "video", "audio", "all"],
+          description: "Optional media type filter (default 'all')"
+        },
+        search: { type: "string", description: "Optional filename/name/alt_text search filter" },
+        limit: { type: "integer", description: "Maximum items to return (1-100, default 30)" }
+      }
+    },
+    handler: async (args, ctx) => {
+      const rawFt = typeof args.file_type === "string" ? args.file_type.trim().toLowerCase() : "";
+      const ft = rawFt && rawFt !== "all" ? rawFt : "";
+      const rawSearch = typeof args.search === "string" ? args.search.trim().toLowerCase() : "";
+      const limit = Math.max(1, Math.min(100, Number(args.limit || 30)));
+      let sql = `SELECT id, COALESCE(name, '') AS name, COALESCE(filename, '') AS filename,
+                        COALESCE(url, '') AS url, local_url, COALESCE(file_type, 'image') AS file_type,
+                        mime_type, width, height, alt_text, thumbnail_url,
+                        COALESCE(storage_provider, 'r2') AS storage_provider, created_at
+                 FROM media WHERE profile_id = ?`;
+      const params = [ctx.profileId];
+      if (ft === "audio") {
+        sql += " AND (LOWER(COALESCE(file_type, '')) = 'audio' OR LOWER(COALESCE(mime_type, '')) LIKE 'audio/%')";
+      } else if (ft) {
+        sql += " AND LOWER(COALESCE(file_type, '')) = ?";
+        params.push(ft);
+      }
+      if (rawSearch) {
+        const pat = `%${rawSearch}%`;
+        sql += " AND (LOWER(COALESCE(name, '')) LIKE ? OR LOWER(COALESCE(filename, '')) LIKE ? OR LOWER(COALESCE(alt_text, '')) LIKE ?)";
+        params.push(pat, pat, pat);
+      }
+      sql += " ORDER BY created_at DESC LIMIT ?";
+      params.push(limit);
+      let rows = [];
+      try {
+        rows = await query(sql, params);
+      } catch (err) {
+        if (String(err?.message || err).toLowerCase().includes("no such table")) {
+          return { count: 0, media: [] };
+        }
+        throw err;
+      }
+      const media = rows.map((r) => {
+        const rawUrl = String(r.url || "").trim();
+        const localUrl = String(r.local_url || "").trim();
+        const finalUrl = rawUrl && !rawUrl.toLowerCase().startsWith("data:") ? rawUrl : localUrl && !localUrl.toLowerCase().startsWith("data:") ? localUrl : "";
+        if (!finalUrl) return null;
+        return {
+          id: r.id,
+          name: r.name,
+          filename: r.filename,
+          url: finalUrl,
+          file_type: r.file_type,
+          mime_type: r.mime_type ?? null,
+          width: r.width ?? null,
+          height: r.height ?? null,
+          alt_text: r.alt_text ?? null,
+          thumbnail_url: r.thumbnail_url ?? null,
+          storage_provider: r.storage_provider,
+          created_at: r.created_at
+        };
+      }).filter(Boolean);
+      return { count: media.length, media };
+    }
+  }
+];
+
+// src/tools/agents.ts
+var BOT_MEMORY_MAX_CHARS = 4e3;
+function nowTs4() {
+  return Math.floor(Date.now() / 1e3);
+}
+function genPrefixedId(prefix) {
+  return generateId(prefix);
+}
+function normalizeBotSlug(raw, fallbackName) {
+  const source = (raw && raw.trim() ? raw.trim() : fallbackName).replace(/^@/, "");
+  const slug = source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/g, "");
+  return slug || "bot";
+}
+async function ensureUniqueBotSlug(profileId, baseSlug, excludeId) {
+  let candidate = baseSlug;
+  let suffix = 2;
+  for (; ; ) {
+    const rows = excludeId ? await query(
+      "SELECT id FROM agents WHERE profile_id = ? AND LOWER(slug) = LOWER(?) AND COALESCE(is_bot, 0) = 1 AND is_archived = 0 AND id != ? LIMIT 1",
+      [profileId, candidate, excludeId]
+    ) : await query(
+      "SELECT id FROM agents WHERE profile_id = ? AND LOWER(slug) = LOWER(?) AND COALESCE(is_bot, 0) = 1 AND is_archived = 0 LIMIT 1",
+      [profileId, candidate]
+    );
+    if (rows.length === 0) return candidate;
+    candidate = `${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+}
+function normalizeApprovalMode2(raw) {
+  const m = String(raw || "").trim().toLowerCase();
+  if (m === "auto" || m === "always_ask") return m;
+  return "ask";
+}
+function parseStringArrayArg(val) {
+  if (val == null) return [];
+  if (Array.isArray(val)) {
+    return val.map((v) => String(v || "").trim()).filter(Boolean);
+  }
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[")) {
+      const parsed = JSON.parse(trimmed);
+      if (!Array.isArray(parsed)) throw new Error("Expected an array of strings");
+      return parsed.map((v) => String(v || "").trim()).filter(Boolean);
+    }
+    return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
+  }
+  throw new Error("Expected an array of strings");
+}
+function validateToolNames(raw) {
+  const valid = new Set(getAllToolDefinitions().map((t) => t.name));
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const item of raw) {
+    const t = item.trim();
+    if (!t) continue;
+    if (!valid.has(t)) {
+      throw new Error(`Unknown tool '${t}'. Call system_get_capabilities to list valid tool names.`);
+    }
+    if (!seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  }
+  return out;
+}
+function normalizeSlashInput(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) throw new Error("slash cannot be empty");
+  const withPrefix = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  if (withPrefix.length < 2 || /\s/.test(withPrefix)) {
+    throw new Error("slash must start with '/' and contain no spaces (e.g. '/weekly-audit')");
+  }
+  return withPrefix.toLowerCase();
+}
+function parseJsonSafe(raw, fallback) {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+function formatBotRow(r) {
+  return {
+    id: r.id,
+    slug: r.slug ?? null,
+    name: r.name,
+    role: r.role ?? null,
+    description: r.description ?? null,
+    domain: r.domain || "all",
+    provider: r.provider || "openrouter",
+    model: r.model || "gpt-4o",
+    approval_mode: r.approval_mode || "ask",
+    allowed_tools: parseJsonSafe(r.allowed_tools, []),
+    system_prompt: r.system_prompt ?? null,
+    user_prompt: r.user_prompt ?? null,
+    trigger_type: r.trigger_type || "manual",
+    schedule_cron: r.schedule_cron ?? null,
+    schedule_tz: r.schedule_tz || "UTC",
+    is_active: Number(r.is_active) === 1,
+    is_published: Number(r.is_published) === 1,
+    memory: r.memory ?? null,
+    total_runs: Number(r.total_runs || 0),
+    total_tokens: Number(r.total_tokens || 0),
+    total_cost: Number(r.total_cost || 0),
+    last_run_at: r.last_run_at ?? null,
+    created_at: Number(r.created_at || 0),
+    updated_at: Number(r.updated_at || 0)
+  };
+}
+var BOT_COLS = "id, slug, name, role, description, domain, provider, model, approval_mode, allowed_tools, system_prompt, user_prompt, trigger_type, schedule_cron, schedule_tz, is_active, is_published, memory, total_runs, total_tokens, total_cost, last_run_at, created_at, updated_at";
+async function fetchBotByIdOrSlug(profileId, idOrSlug) {
+  const needle = idOrSlug.trim().replace(/^@/, "");
+  if (!needle) return null;
+  const rows = await query(
+    `SELECT ${BOT_COLS} FROM agents
+     WHERE profile_id = ? AND COALESCE(is_bot, 0) = 1 AND is_archived = 0
+       AND (id = ? OR LOWER(slug) = LOWER(?))
+     LIMIT 1`,
+    [profileId, needle, needle]
+  );
+  return rows[0] ? formatBotRow(rows[0]) : null;
+}
+function resolveDefaultToolsForTags(domainTags) {
+  const out = [];
+  for (const rawTag of domainTags) {
+    const tag = rawTag.trim().toLowerCase();
+    for (const t of allTools) {
+      if (tag === "all" || !tag || t.domain === tag || t.domain === "system") {
+        if (!out.includes(t.name)) out.push(t.name);
+      }
+    }
+  }
+  if (out.length === 0) out.push("system_get_capabilities");
+  return out;
+}
+var agentTools = [
+  {
+    name: "agent_bot_list",
+    domain: "agents",
+    description: "List custom AI bots (@slug) configured for this workspace with their role, domain, model, allowed_tools, active state, run count, and token cost.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        include_paused: { type: "boolean", description: "Include inactive/paused bots (default true)" },
+        domain: { type: "string", description: "Optional domain filter (e.g. 'shop', 'crm', 'inbox', 'all')" },
+        limit: { type: "integer", description: "Maximum bots to return (1-100, default 50)" }
+      }
+    },
+    handler: async (args, ctx) => {
+      const includePaused = args.include_paused === void 0 ? true : Boolean(args.include_paused);
+      const incPausedI = includePaused ? 1 : 0;
+      const rawDom = String(args.domain || "").trim().toLowerCase();
+      const domainFilter = rawDom && rawDom !== "all" ? rawDom : "";
+      const limit = Math.min(Math.max(Number(args.limit || 50), 1), 100);
+      const rows = await query(
+        `SELECT ${BOT_COLS} FROM agents
+         WHERE profile_id = ? AND COALESCE(is_bot, 0) = 1 AND is_archived = 0
+           AND (? = 1 OR is_active = 1)
+           AND (? = '' OR LOWER(domain) = ?)
+         ORDER BY is_active DESC, updated_at DESC, name ASC
+         LIMIT ?`,
+        [ctx.profileId, incPausedI, domainFilter, domainFilter, limit]
+      );
+      const bots = rows.map(formatBotRow);
+      return { bots, total: bots.length };
+    }
+  },
+  {
+    name: "agent_bot_create",
+    domain: "agents",
+    description: "Create a custom AI bot (@slug) for the user with a role, domain, system prompt, model/provider, and optional scoped allowed_tools.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Display name for the bot (e.g. 'Support Responder')" },
+        slug: { type: "string", description: "Optional @handle slug (auto-generated from name if omitted)" },
+        role: { type: "string", description: "Short role subtitle" },
+        description: { type: "string", description: "Human-readable summary of what this bot does" },
+        domain: {
+          type: "string",
+          description: "Primary BusinessKit domain ('shop', 'crm', 'content', 'pages', 'inbox', 'social', 'agents', 'automation', 'artifacts', or 'all')"
+        },
+        provider: { type: "string", description: "LLM provider id (default 'openrouter')" },
+        model: { type: "string", description: "Model id (default 'gpt-4o')" },
+        system_prompt: { type: "string", description: "System instructions guiding the bot's behavior" },
+        user_prompt: { type: "string", description: "Default prompt used when run as a scheduled routine" },
+        allowed_tools: {
+          type: "array",
+          items: { type: "string" },
+          description: "Exact tool names the bot may call (call system_get_capabilities first to check valid names)"
+        },
+        approval_mode: {
+          type: "string",
+          enum: ["ask", "auto", "always_ask"],
+          description: "Approval policy for send-class tools (default 'ask')"
+        },
+        memory: { type: "string", description: "Optional initial persistent markdown memory (max 4,000 chars)" },
+        trigger_type: {
+          type: "string",
+          enum: ["manual", "cron"],
+          description: "manual (interactive chat bot, default) or cron (scheduled routine kept unpublished for review)"
+        },
+        schedule_cron: { type: "string", description: "5-field cron expression when trigger_type is 'cron'" },
+        schedule_tz: { type: "string", description: "IANA timezone (default 'UTC')" },
+        is_active: { type: "boolean", description: "Active state (default true for manual bots, false for cron routines)" }
+      },
+      required: ["name"]
+    },
+    handler: async (args, ctx) => {
+      const name = String(args.name || "").trim();
+      if (!name) throw new Error("Bot name is required");
+      const memory = args.memory != null && String(args.memory).trim() ? String(args.memory).trim() : null;
+      if (memory && memory.length > BOT_MEMORY_MAX_CHARS) {
+        throw new Error(`Memory is ${memory.length} characters (limit ${BOT_MEMORY_MAX_CHARS}) \u2014 condense and retry`);
+      }
+      const validatedTools = validateToolNames(parseStringArrayArg(args.allowed_tools));
+      const baseSlug = normalizeBotSlug(args.slug, name);
+      const slug = await ensureUniqueBotSlug(ctx.profileId, baseSlug);
+      const domain = String(args.domain || "").trim().toLowerCase() || "all";
+      const role = args.role != null && String(args.role).trim() ? String(args.role).trim() : null;
+      const description = args.description != null && String(args.description).trim() ? String(args.description).trim() : null;
+      const provider = String(args.provider || "").trim() || "openrouter";
+      const model = String(args.model || "").trim() || "gpt-4o";
+      const systemPrompt = args.system_prompt != null && String(args.system_prompt).trim() ? String(args.system_prompt).trim() : null;
+      const userPrompt = args.user_prompt != null && String(args.user_prompt).trim() ? String(args.user_prompt).trim() : null;
+      const approvalMode = normalizeApprovalMode2(args.approval_mode);
+      const triggerRaw = String(args.trigger_type || "").trim().toLowerCase();
+      const triggerType = triggerRaw === "cron" || triggerRaw === "schedule" ? "cron" : "manual";
+      const scheduleCron = args.schedule_cron != null && String(args.schedule_cron).trim() ? String(args.schedule_cron).trim() : null;
+      if (triggerType === "cron" && !scheduleCron) {
+        throw new Error("schedule_cron is required when trigger_type is 'cron'");
+      }
+      const scheduleTz = String(args.schedule_tz || "").trim() || "UTC";
+      const pLower = provider.toLowerCase();
+      const mode = pLower.startsWith("cli:") || pLower.startsWith("cli_") ? "cli" : "chat";
+      const isActive = args.is_active !== void 0 ? Boolean(args.is_active) : triggerType !== "cron";
+      const id = genPrefixedId("bot");
+      const now = nowTs4();
+      await execute(
+        `INSERT INTO agents (
+          id, profile_id, name, description, role, domain, mode, provider, model,
+          system_prompt, user_prompt, allowed_tools, approval_mode,
+          trigger_type, schedule_cron, schedule_tz, is_active, is_published, is_archived, is_bot,
+          memory, slug, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?, ?, ?)`,
+        [
+          id,
+          ctx.profileId,
+          name,
+          description,
+          role,
+          domain,
+          mode,
+          provider,
+          model,
+          systemPrompt,
+          userPrompt,
+          JSON.stringify(validatedTools),
+          approvalMode,
+          triggerType,
+          scheduleCron,
+          scheduleTz,
+          isActive ? 1 : 0,
+          memory,
+          slug,
+          now,
+          now
+        ]
+      );
+      const bot = await fetchBotByIdOrSlug(ctx.profileId, id);
+      return { created: true, bot };
+    }
+  },
+  {
+    name: "agent_bot_update",
+    domain: "agents",
+    description: "Update an existing custom AI bot by id or @slug (prompt, allowed_tools, model/provider, approval_mode, active state, memory, or schedule).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Bot id or @slug" },
+        name: { type: "string" },
+        slug: { type: "string" },
+        role: { type: "string" },
+        description: { type: "string" },
+        domain: { type: "string" },
+        provider: { type: "string" },
+        model: { type: "string" },
+        system_prompt: { type: "string" },
+        user_prompt: { type: "string" },
+        allowed_tools: { type: "array", items: { type: "string" } },
+        approval_mode: { type: "string", enum: ["ask", "auto", "always_ask"] },
+        memory: { type: "string" },
+        clear_memory: { type: "boolean" },
+        trigger_type: { type: "string", enum: ["manual", "cron"] },
+        schedule_cron: { type: "string" },
+        schedule_tz: { type: "string" },
+        is_active: { type: "boolean" }
+      },
+      required: ["id"]
+    },
+    handler: async (args, ctx) => {
+      const idOrSlug = String(args.id || "").trim();
+      if (!idOrSlug) throw new Error("Bot id or slug is required");
+      const existing = await fetchBotByIdOrSlug(ctx.profileId, idOrSlug);
+      if (!existing) throw new Error(`Bot '${idOrSlug}' not found`);
+      let nextMemory = existing.memory;
+      if (args.clear_memory) {
+        nextMemory = null;
+      } else if (args.memory !== void 0) {
+        const m = String(args.memory || "").trim();
+        if (!m) {
+          nextMemory = null;
+        } else {
+          if (m.length > BOT_MEMORY_MAX_CHARS) {
+            throw new Error(`Memory is ${m.length} characters (limit ${BOT_MEMORY_MAX_CHARS}) \u2014 condense and retry`);
+          }
+          nextMemory = m;
+        }
+      }
+      const nextName = args.name !== void 0 && String(args.name).trim() ? String(args.name).trim() : existing.name;
+      const nextSlug = args.slug !== void 0 || args.name !== void 0 ? await ensureUniqueBotSlug(
+        ctx.profileId,
+        normalizeBotSlug(args.slug !== void 0 ? String(args.slug) : existing.slug ?? void 0, nextName),
+        existing.id
+      ) : existing.slug || normalizeBotSlug(void 0, nextName);
+      const nextAllowedTools = args.allowed_tools !== void 0 ? validateToolNames(parseStringArrayArg(args.allowed_tools)) : existing.allowed_tools;
+      const nextRole = args.role !== void 0 ? String(args.role).trim() || null : existing.role;
+      const nextDescription = args.description !== void 0 ? String(args.description).trim() || null : existing.description;
+      const nextDomain = args.domain !== void 0 && String(args.domain).trim() ? String(args.domain).trim().toLowerCase() : existing.domain;
+      const nextProvider = args.provider !== void 0 && String(args.provider).trim() ? String(args.provider).trim() : existing.provider;
+      const nextModel = args.model !== void 0 && String(args.model).trim() ? String(args.model).trim() : existing.model;
+      const nextSystemPrompt = args.system_prompt !== void 0 ? String(args.system_prompt).trim() || null : existing.system_prompt;
+      const nextUserPrompt = args.user_prompt !== void 0 ? String(args.user_prompt).trim() || null : existing.user_prompt;
+      const nextApproval = args.approval_mode !== void 0 ? normalizeApprovalMode2(args.approval_mode) : existing.approval_mode;
+      const nextTrigger = args.trigger_type !== void 0 ? (() => {
+        const t = String(args.trigger_type).trim().toLowerCase();
+        return t === "cron" || t === "schedule" ? "cron" : "manual";
+      })() : existing.trigger_type;
+      const nextCron = args.schedule_cron !== void 0 ? String(args.schedule_cron).trim() || null : existing.schedule_cron;
+      if (nextTrigger === "cron" && !nextCron) {
+        throw new Error("schedule_cron is required when trigger_type is 'cron'");
+      }
+      const nextTz = args.schedule_tz !== void 0 && String(args.schedule_tz).trim() ? String(args.schedule_tz).trim() : existing.schedule_tz;
+      const nextActive = args.is_active !== void 0 ? Boolean(args.is_active) : existing.is_active;
+      const pLower = nextProvider.toLowerCase();
+      const nextMode = pLower.startsWith("cli:") || pLower.startsWith("cli_") ? "cli" : "chat";
+      const now = nowTs4();
+      await execute(
+        `UPDATE agents SET
+          name = ?, slug = ?, description = ?, role = ?, domain = ?, mode = ?,
+          provider = ?, model = ?, system_prompt = ?, user_prompt = ?,
+          allowed_tools = ?, approval_mode = ?, memory = ?,
+          trigger_type = ?, schedule_cron = ?, schedule_tz = ?, is_active = ?, updated_at = ?
+         WHERE id = ? AND profile_id = ? AND COALESCE(is_bot, 0) = 1`,
+        [
+          nextName,
+          nextSlug,
+          nextDescription,
+          nextRole,
+          nextDomain,
+          nextMode,
+          nextProvider,
+          nextModel,
+          nextSystemPrompt,
+          nextUserPrompt,
+          JSON.stringify(nextAllowedTools),
+          nextApproval,
+          nextMemory,
+          nextTrigger,
+          nextCron,
+          nextTz,
+          nextActive ? 1 : 0,
+          now,
+          existing.id,
+          ctx.profileId
+        ]
+      );
+      const bot = await fetchBotByIdOrSlug(ctx.profileId, existing.id);
+      return { updated: true, bot };
+    }
+  },
+  {
+    name: "agent_command_list",
+    domain: "agents",
+    description: "List built-in and custom user /slash commands with their domain tags, prompt templates, and required tools.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        domain: {
+          type: "string",
+          description: "Optional domain filter (e.g. 'agents', 'crm', 'shop', 'content', 'all')"
+        },
+        custom_only: {
+          type: "boolean",
+          description: "If true, return only user-created custom commands (default false)"
+        }
+      }
+    },
+    handler: async (args, ctx) => {
+      const domainFilter = String(args.domain || "all").trim().toLowerCase();
+      const customOnly = Boolean(args.custom_only);
+      const rows = await query(
+        `SELECT id, name, slash, description, prompt_template, domain_tags, cms_id, cms_slug, required_tools, is_builtin, created_at, updated_at
+         FROM agent_commands
+         WHERE (profile_id = ? OR is_builtin = 1)
+         ORDER BY is_builtin ASC, name ASC`,
+        [ctx.profileId]
+      );
+      const commands = [];
+      let customCount = 0;
+      let builtinCount = 0;
+      for (const r of rows) {
+        const isBuiltin = Number(r.is_builtin) === 1;
+        if (customOnly && isBuiltin) continue;
+        const domainTags = parseJsonSafe(r.domain_tags, []);
+        if (domainFilter && domainFilter !== "all" && !domainTags.some((t) => t.toLowerCase() === domainFilter || t.toLowerCase() === "all")) {
+          continue;
+        }
+        const requiredTools = parseJsonSafe(r.required_tools, []);
+        if (isBuiltin) builtinCount += 1;
+        else customCount += 1;
+        commands.push({
+          id: r.id,
+          name: r.name,
+          slash: r.slash,
+          description: r.description ?? null,
+          prompt_template: r.prompt_template ?? null,
+          domain_tags: domainTags,
+          cms_id: r.cms_id ?? null,
+          cms_slug: r.cms_slug ?? null,
+          required_tools: requiredTools,
+          is_builtin: isBuiltin,
+          created_at: Number(r.created_at || 0),
+          updated_at: Number(r.updated_at || 0)
+        });
+      }
+      return {
+        commands,
+        total: commands.length,
+        custom_count: customCount,
+        builtin_count: builtinCount
+      };
+    }
+  },
+  {
+    name: "agent_command_create",
+    domain: "agents",
+    description: "Create a custom /slash command for the user with a prompt template, domain tags, and scoped required_tools.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Human-readable command name (e.g. 'Weekly Sales Digest')" },
+        slash: { type: "string", description: "Slash trigger starting with '/' and no spaces (e.g. '/weekly-digest')" },
+        description: { type: "string", description: "What this slash command does" },
+        prompt_template: {
+          type: "string",
+          description: "Prompt text or instructions pre-filled/executed when the command runs"
+        },
+        domain_tags: {
+          type: "array",
+          items: { type: "string" },
+          description: "Domain tags such as ['crm'], ['shop'], ['agents'], or ['all']"
+        },
+        required_tools: {
+          type: "array",
+          items: { type: "string" },
+          description: "Explicit tool names to bind (auto-resolved from domain_tags if omitted)"
+        },
+        cms_id: { type: "string", description: "Optional CMS hub ID for 'content' domain commands" },
+        cms_slug: { type: "string", description: "Optional CMS hub slug for 'content' domain commands" }
+      },
+      required: ["name", "slash"]
+    },
+    handler: async (args, ctx) => {
+      const name = String(args.name || "").trim();
+      if (!name) throw new Error("Command name is required");
+      const slash = normalizeSlashInput(args.slash);
+      const dup = await query(
+        "SELECT id FROM agent_commands WHERE (profile_id = ? OR is_builtin = 1) AND LOWER(slash) = LOWER(?) LIMIT 1",
+        [ctx.profileId, slash]
+      );
+      if (dup.length > 0) {
+        throw new Error(
+          `Slash command '${slash}' already exists (id: ${dup[0].id}). Choose a different slash trigger or update the existing custom command.`
+        );
+      }
+      let domainTags = parseStringArrayArg(args.domain_tags).map((t) => t.toLowerCase());
+      if (domainTags.length === 0) domainTags = ["all"];
+      const rawTools = parseStringArrayArg(args.required_tools);
+      const requiredTools = rawTools.length > 0 ? validateToolNames(rawTools) : resolveDefaultToolsForTags(domainTags);
+      const isContent = domainTags.some((t) => t === "content" || t === "all");
+      const cmsId = isContent && args.cms_id ? String(args.cms_id).trim() || null : null;
+      const cmsSlug = isContent && args.cms_slug ? String(args.cms_slug).trim() || null : null;
+      const description = args.description != null && String(args.description).trim() ? String(args.description).trim() : null;
+      const promptTemplate = args.prompt_template != null && String(args.prompt_template).trim() ? String(args.prompt_template).trim() : null;
+      const id = genPrefixedId("cmd");
+      const now = nowTs4();
+      await execute(
+        `INSERT INTO agent_commands
+          (id, profile_id, name, slash, description, prompt_template, domain_tags, cms_id, cms_slug, required_tools, is_builtin, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        [
+          id,
+          ctx.profileId,
+          name,
+          slash,
+          description,
+          promptTemplate,
+          JSON.stringify(domainTags),
+          cmsId,
+          cmsSlug,
+          JSON.stringify(requiredTools),
+          now,
+          now
+        ]
+      );
+      return {
+        created: true,
+        command: {
+          id,
+          name,
+          slash,
+          description,
+          prompt_template: promptTemplate,
+          domain_tags: domainTags,
+          cms_id: cmsId,
+          cms_slug: cmsSlug,
+          required_tools: requiredTools,
+          is_builtin: false,
+          created_at: now,
+          updated_at: now
+        }
+      };
+    }
+  },
+  {
+    name: "agent_command_update",
+    domain: "agents",
+    description: "Update a user-created custom /slash command by id or /slash trigger (built-in commands cannot be edited).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Custom command id or /slash trigger" },
+        name: { type: "string" },
+        slash: { type: "string" },
+        description: { type: "string" },
+        prompt_template: { type: "string" },
+        domain_tags: { type: "array", items: { type: "string" } },
+        required_tools: { type: "array", items: { type: "string" } },
+        cms_id: { type: "string" },
+        cms_slug: { type: "string" }
+      },
+      required: ["id"]
+    },
+    handler: async (args, ctx) => {
+      const needle = String(args.id || "").trim();
+      if (!needle) throw new Error("Command id or slash is required");
+      const slashNeedle = needle.startsWith("/") ? needle : `/${needle}`;
+      const rows = await query(
+        `SELECT id, name, slash, description, prompt_template, domain_tags, cms_id, cms_slug, required_tools, is_builtin, created_at
+         FROM agent_commands
+         WHERE (profile_id = ? OR is_builtin = 1) AND (id = ? OR LOWER(slash) = LOWER(?))
+         LIMIT 1`,
+        [ctx.profileId, needle, slashNeedle]
+      );
+      const existing = rows[0];
+      if (!existing) throw new Error(`Command '${needle}' not found`);
+      if (Number(existing.is_builtin) === 1) {
+        throw new Error("Built-in commands cannot be modified; use agent_command_create to create a custom command.");
+      }
+      const nextName = args.name !== void 0 && String(args.name).trim() ? String(args.name).trim() : existing.name;
+      let nextSlash = existing.slash;
+      if (args.slash !== void 0) {
+        const norm = normalizeSlashInput(args.slash);
+        if (norm.toLowerCase() !== nextSlash.toLowerCase()) {
+          const dup = await query(
+            "SELECT id FROM agent_commands WHERE (profile_id = ? OR is_builtin = 1) AND LOWER(slash) = LOWER(?) AND id != ? LIMIT 1",
+            [ctx.profileId, norm, existing.id]
+          );
+          if (dup.length > 0) throw new Error(`Slash command '${norm}' is already in use.`);
+        }
+        nextSlash = norm;
+      }
+      const nextDesc = args.description !== void 0 ? String(args.description).trim() || null : existing.description ?? null;
+      const nextPrompt = args.prompt_template !== void 0 ? String(args.prompt_template).trim() || null : existing.prompt_template ?? null;
+      const curTags = parseJsonSafe(existing.domain_tags, []);
+      const tagsChanged = args.domain_tags !== void 0;
+      let nextTags = curTags;
+      if (tagsChanged) {
+        nextTags = parseStringArrayArg(args.domain_tags).map((t) => t.toLowerCase());
+        if (nextTags.length === 0) nextTags = ["all"];
+      }
+      const curTools = parseJsonSafe(existing.required_tools, []);
+      let nextTools = curTools;
+      if (args.required_tools !== void 0) {
+        const parsed = parseStringArrayArg(args.required_tools);
+        nextTools = parsed.length > 0 ? validateToolNames(parsed) : resolveDefaultToolsForTags(nextTags);
+      } else if (tagsChanged) {
+        nextTools = resolveDefaultToolsForTags(nextTags);
+      }
+      const isContent = nextTags.some((t) => t === "content" || t === "all");
+      const nextCmsId = !isContent ? null : args.cms_id !== void 0 ? String(args.cms_id || "").trim() || null : existing.cms_id ?? null;
+      const nextCmsSlug = !isContent ? null : args.cms_slug !== void 0 ? String(args.cms_slug || "").trim() || null : existing.cms_slug ?? null;
+      const now = nowTs4();
+      await execute(
+        `UPDATE agent_commands SET
+          name = ?, slash = ?, description = ?, prompt_template = ?,
+          domain_tags = ?, cms_id = ?, cms_slug = ?, required_tools = ?, updated_at = ?
+         WHERE id = ? AND profile_id = ? AND is_builtin = 0`,
+        [
+          nextName,
+          nextSlash,
+          nextDesc,
+          nextPrompt,
+          JSON.stringify(nextTags),
+          nextCmsId,
+          nextCmsSlug,
+          JSON.stringify(nextTools),
+          now,
+          existing.id,
+          ctx.profileId
+        ]
+      );
+      return {
+        updated: true,
+        command: {
+          id: existing.id,
+          name: nextName,
+          slash: nextSlash,
+          description: nextDesc,
+          prompt_template: nextPrompt,
+          domain_tags: nextTags,
+          cms_id: nextCmsId,
+          cms_slug: nextCmsSlug,
+          required_tools: nextTools,
+          is_builtin: false,
+          created_at: Number(existing.created_at || 0),
+          updated_at: now
+        }
+      };
+    }
+  },
+  {
+    name: "agent_analytics_get",
+    domain: "agents",
+    description: "Read AI agent spend, token usage (prompt/completion/reasoning), session & tool call stats, period series (7d/30d/12m/lifetime), model/provider/tool breakdowns, per-bot costs, and recent sessions.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        period: {
+          type: "string",
+          enum: ["7d", "30d", "12m", "lifetime", "all"],
+          description: "Time-series bucket window to return (default '30d')"
+        },
+        include_breakdowns: {
+          type: "boolean",
+          description: "Include model, provider, tool, and staff cost/token breakdowns (default true)"
+        },
+        refresh: {
+          type: "boolean",
+          description: "Re-aggregate fresh analytics from chat sessions and automation runs before returning (default false)"
+        }
+      }
+    },
+    handler: async (args, ctx) => {
+      const period = String(args.period || "30d").trim().toLowerCase();
+      const includeBreakdowns = args.include_breakdowns === void 0 ? true : Boolean(args.include_breakdowns);
+      const forceRefresh = Boolean(args.refresh);
+      let row = null;
+      if (!forceRefresh) {
+        const existingRows = await query(
+          "SELECT * FROM agent_analytics WHERE profile_id = ? LIMIT 1",
+          [ctx.profileId]
+        ).catch(() => []);
+        if (existingRows[0]) row = existingRows[0];
+      }
+      let analytics;
+      if (row) {
+        analytics = {
+          total_sessions: Number(row.total_sessions || 0),
+          total_messages: Number(row.total_messages || 0),
+          total_user_messages: Number(row.total_user_messages || 0),
+          total_assistant_messages: Number(row.total_assistant_messages || 0),
+          total_tool_calls: Number(row.total_tool_calls || 0),
+          total_prompt_tokens: Number(row.total_prompt_tokens || 0),
+          total_completion_tokens: Number(row.total_completion_tokens || 0),
+          total_reasoning_tokens: Number(row.total_reasoning_tokens || 0),
+          total_tokens: Number(row.total_tokens || 0),
+          total_cost: Number(row.total_cost || 0),
+          sessions_7d: parseJsonSafe(row.sessions_7d, []),
+          sessions_30d: parseJsonSafe(row.sessions_30d, []),
+          sessions_12m: parseJsonSafe(row.sessions_12m, []),
+          sessions_lifetime: parseJsonSafe(row.sessions_lifetime, {}),
+          cost_7d: parseJsonSafe(row.cost_7d, []),
+          cost_30d: parseJsonSafe(row.cost_30d, []),
+          cost_12m: parseJsonSafe(row.cost_12m, []),
+          cost_lifetime: parseJsonSafe(row.cost_lifetime, {}),
+          tokens_7d: parseJsonSafe(row.tokens_7d, []),
+          tokens_30d: parseJsonSafe(row.tokens_30d, []),
+          tokens_12m: parseJsonSafe(row.tokens_12m, []),
+          tokens_lifetime: parseJsonSafe(row.tokens_lifetime, {}),
+          tool_calls_7d: parseJsonSafe(row.tool_calls_7d, []),
+          tool_calls_30d: parseJsonSafe(row.tool_calls_30d, []),
+          tool_calls_12m: parseJsonSafe(row.tool_calls_12m, []),
+          tool_calls_lifetime: parseJsonSafe(row.tool_calls_lifetime, {}),
+          model_breakdown: parseJsonSafe(row.model_breakdown, {}),
+          provider_breakdown: parseJsonSafe(row.provider_breakdown, {}),
+          tool_breakdown: parseJsonSafe(row.tool_breakdown, {}),
+          staff_breakdown: parseJsonSafe(row.staff_breakdown, {}),
+          last_aggregated_at: Number(row.last_aggregated_at || 0)
+        };
+      } else {
+        const sessRows = await query(
+          `SELECT id, model, provider, total_tokens, prompt_tokens, completion_tokens, reasoning_tokens, total_cost, message_count, tool_call_count
+           FROM agent_chat_sessions WHERE profile_id = ?`,
+          [ctx.profileId]
+        ).catch(() => []);
+        const taskRows = await query(
+          `SELECT model_used, provider_used, tokens_in, tokens_out, cost
+           FROM agent_tasks WHERE profile_id = ?`,
+          [ctx.profileId]
+        ).catch(() => []);
+        const byModel = {};
+        const byProvider = {};
+        let totalPrompt = 0;
+        let totalCompletion = 0;
+        let totalReasoning = 0;
+        let totalTokens = 0;
+        let totalCost = 0;
+        let totalMessages = 0;
+        let totalToolCalls = 0;
+        for (const s of sessRows) {
+          const tok = Number(s.total_tokens || 0);
+          const cost = Number(s.total_cost || 0);
+          totalPrompt += Number(s.prompt_tokens || 0);
+          totalCompletion += Number(s.completion_tokens || 0);
+          totalReasoning += Number(s.reasoning_tokens || 0);
+          totalTokens += tok;
+          totalCost += cost;
+          totalMessages += Number(s.message_count || 0);
+          totalToolCalls += Number(s.tool_call_count || 0);
+          const m = String(s.model || "unknown");
+          const p = String(s.provider || "unknown");
+          byModel[m] = {
+            sessions: (byModel[m]?.sessions || 0) + 1,
+            tokens: (byModel[m]?.tokens || 0) + tok,
+            cost: (byModel[m]?.cost || 0) + cost
+          };
+          byProvider[p] = {
+            sessions: (byProvider[p]?.sessions || 0) + 1,
+            tokens: (byProvider[p]?.tokens || 0) + tok,
+            cost: (byProvider[p]?.cost || 0) + cost
+          };
+        }
+        for (const t of taskRows) {
+          const tok = Number(t.tokens_in || 0) + Number(t.tokens_out || 0);
+          const cost = Number(t.cost || 0);
+          totalPrompt += Number(t.tokens_in || 0);
+          totalCompletion += Number(t.tokens_out || 0);
+          totalTokens += tok;
+          totalCost += cost;
+          const m = String(t.model_used || "automation");
+          const p = String(t.provider_used || "automation");
+          byModel[m] = {
+            sessions: byModel[m]?.sessions || 0,
+            automation_runs: (byModel[m]?.automation_runs || 0) + 1,
+            tokens: (byModel[m]?.tokens || 0) + tok,
+            cost: (byModel[m]?.cost || 0) + cost
+          };
+          byProvider[p] = {
+            sessions: byProvider[p]?.sessions || 0,
+            automation_runs: (byProvider[p]?.automation_runs || 0) + 1,
+            tokens: (byProvider[p]?.tokens || 0) + tok,
+            cost: (byProvider[p]?.cost || 0) + cost
+          };
+        }
+        analytics = {
+          total_sessions: sessRows.length,
+          total_messages: totalMessages,
+          total_user_messages: 0,
+          total_assistant_messages: 0,
+          total_tool_calls: totalToolCalls,
+          total_prompt_tokens: totalPrompt,
+          total_completion_tokens: totalCompletion,
+          total_reasoning_tokens: totalReasoning,
+          total_tokens: totalTokens,
+          total_cost: totalCost,
+          sessions_7d: [],
+          sessions_30d: [],
+          sessions_12m: [],
+          sessions_lifetime: {},
+          cost_7d: [],
+          cost_30d: [],
+          cost_12m: [],
+          cost_lifetime: {},
+          tokens_7d: [],
+          tokens_30d: [],
+          tokens_12m: [],
+          tokens_lifetime: {},
+          tool_calls_7d: [],
+          tool_calls_30d: [],
+          tool_calls_12m: [],
+          tool_calls_lifetime: {},
+          model_breakdown: byModel,
+          provider_breakdown: byProvider,
+          tool_breakdown: {},
+          staff_breakdown: {},
+          last_aggregated_at: nowTs4()
+        };
+      }
+      const botsRows = await query(
+        `SELECT id, slug, name, domain, provider, model, is_active,
+                COALESCE(total_runs, 0) AS total_runs,
+                COALESCE(total_tokens, 0) AS total_tokens,
+                COALESCE(total_cost, 0.0) AS total_cost,
+                last_run_at
+         FROM agents
+         WHERE profile_id = ? AND COALESCE(is_bot, 0) = 1 AND is_archived = 0
+         ORDER BY COALESCE(total_cost, 0.0) DESC, COALESCE(total_tokens, 0) DESC, name ASC`,
+        [ctx.profileId]
+      ).catch(() => []);
+      const bots = botsRows.map((b) => ({
+        id: b.id,
+        slug: b.slug ?? null,
+        name: b.name,
+        domain: b.domain || "all",
+        provider: b.provider || "openrouter",
+        model: b.model || "gpt-4o",
+        is_active: Number(b.is_active) === 1,
+        total_runs: Number(b.total_runs || 0),
+        total_tokens: Number(b.total_tokens || 0),
+        total_cost: Number(b.total_cost || 0),
+        last_run_at: b.last_run_at ?? null
+      }));
+      const recentSessions = (await query(
+        `SELECT id, title, model, provider, agent_id, total_tokens, total_cost, message_count, tool_call_count, updated_at
+           FROM agent_chat_sessions WHERE profile_id = ?
+           ORDER BY updated_at DESC LIMIT 10`,
+        [ctx.profileId]
+      ).catch(() => [])).map((s) => ({
+        id: s.id,
+        title: s.title ?? null,
+        model: s.model ?? null,
+        provider: s.provider ?? null,
+        agent_id: s.agent_id ?? null,
+        total_tokens: Number(s.total_tokens || 0),
+        total_cost: Number(s.total_cost || 0),
+        message_count: Number(s.message_count || 0),
+        tool_call_count: Number(s.tool_call_count || 0),
+        updated_at: Number(s.updated_at || 0)
+      }));
+      const summary = {
+        total_cost: analytics.total_cost,
+        total_tokens: analytics.total_tokens,
+        total_prompt_tokens: analytics.total_prompt_tokens,
+        total_completion_tokens: analytics.total_completion_tokens,
+        total_reasoning_tokens: analytics.total_reasoning_tokens,
+        total_sessions: analytics.total_sessions,
+        total_messages: analytics.total_messages,
+        total_user_messages: analytics.total_user_messages,
+        total_assistant_messages: analytics.total_assistant_messages,
+        total_tool_calls: analytics.total_tool_calls,
+        last_aggregated_at: analytics.last_aggregated_at
+      };
+      let periodSeries;
+      if (period === "7d") {
+        periodSeries = {
+          cost: analytics.cost_7d,
+          tokens: analytics.tokens_7d,
+          sessions: analytics.sessions_7d,
+          tool_calls: analytics.tool_calls_7d
+        };
+      } else if (period === "12m") {
+        periodSeries = {
+          cost: analytics.cost_12m,
+          tokens: analytics.tokens_12m,
+          sessions: analytics.sessions_12m,
+          tool_calls: analytics.tool_calls_12m
+        };
+      } else if (period === "lifetime") {
+        periodSeries = {
+          cost: analytics.cost_lifetime,
+          tokens: analytics.tokens_lifetime,
+          sessions: analytics.sessions_lifetime,
+          tool_calls: analytics.tool_calls_lifetime
+        };
+      } else if (period === "all") {
+        periodSeries = {
+          "7d": {
+            cost: analytics.cost_7d,
+            tokens: analytics.tokens_7d,
+            sessions: analytics.sessions_7d,
+            tool_calls: analytics.tool_calls_7d
+          },
+          "30d": {
+            cost: analytics.cost_30d,
+            tokens: analytics.tokens_30d,
+            sessions: analytics.sessions_30d,
+            tool_calls: analytics.tool_calls_30d
+          },
+          "12m": {
+            cost: analytics.cost_12m,
+            tokens: analytics.tokens_12m,
+            sessions: analytics.sessions_12m,
+            tool_calls: analytics.tool_calls_12m
+          },
+          lifetime: {
+            cost: analytics.cost_lifetime,
+            tokens: analytics.tokens_lifetime,
+            sessions: analytics.sessions_lifetime,
+            tool_calls: analytics.tool_calls_lifetime
+          }
+        };
+      } else {
+        periodSeries = {
+          cost: analytics.cost_30d,
+          tokens: analytics.tokens_30d,
+          sessions: analytics.sessions_30d,
+          tool_calls: analytics.tool_calls_30d
+        };
+      }
+      const resp = {
+        period,
+        summary,
+        period_series: periodSeries,
+        bots,
+        recent_sessions: recentSessions
+      };
+      if (includeBreakdowns) {
+        resp.breakdowns = {
+          by_model: analytics.model_breakdown,
+          by_provider: analytics.provider_breakdown,
+          by_tool: analytics.tool_breakdown,
+          by_staff: analytics.staff_breakdown
+        };
+      }
+      return resp;
+    }
+  }
+];
+
 // src/tools/system.ts
 var systemTools = [
   {
@@ -8394,7 +11057,9 @@ var systemTools = [
         { name: "domains", description: "Domain portfolio management, RDAP status, expiry tracking, and renewal reminders" },
         { name: "inbox", description: "Unified inbox \u2014 thread triage, labelling, reply drafting, scheduling, and archiving" },
         { name: "social", description: "Social media accounts, content repurposing, draft composer, inbox conversations, and analytics" },
+        { name: "agents", description: "AI Agents, custom bots (@slug), custom /slash commands, and agent spend/token cost analytics" },
         { name: "automation", description: "Cloud automations \u2014 draft/inspect workflows, check run logs, and queue test runs" },
+        { name: "artifacts", description: "Artifacts studio \u2014 create, edit, render, and publish interactive slides, reports, and HyperFrames videos" },
         { name: "system", description: "Platform introspection, profile switching, and agent system utilities" }
       ];
       const matchingDomains = filter && filter !== "all" ? domains.filter((d) => d.name === filter) : domains;
@@ -8454,6 +11119,174 @@ var systemTools = [
         status: "switched"
       };
     }
+  },
+  {
+    name: "system_get_db_status",
+    domain: "system",
+    description: "Inspect active profile UserDB schema health: installed apps in profile_apps, missing tables, missing columns per table, and missing indexes/triggers/views. Call before repairing DB or when troubleshooting missing tables/columns.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        include_all: {
+          type: "boolean",
+          description: "Set true to return full tables/indexes/triggers/views arrays instead of just missing items & counts. Defaults to false."
+        }
+      }
+    },
+    handler: async (args, ctx) => {
+      const includeAll = Boolean(args.include_all);
+      const schemaRows = await query(
+        `SELECT 'table' AS kind, name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_bk_%'
+         UNION ALL
+         SELECT 'index' AS kind, name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlite_autoindex_%'
+         UNION ALL
+         SELECT 'trigger' AS kind, name FROM sqlite_master WHERE type = 'trigger' AND name NOT LIKE 'sqlite_%'
+         UNION ALL
+         SELECT 'view' AS kind, name FROM sqlite_master WHERE type = 'view' AND name NOT LIKE 'sqlite_%'`
+      );
+      const tables = [];
+      const indexes = [];
+      const triggers = [];
+      const views = [];
+      for (const row of schemaRows) {
+        if (row.kind === "table") tables.push(row.name);
+        else if (row.kind === "index") indexes.push(row.name);
+        else if (row.kind === "trigger") triggers.push(row.name);
+        else if (row.kind === "view") views.push(row.name);
+      }
+      let installedApps = [];
+      try {
+        const appRows = await query(
+          "SELECT installed FROM profile_apps WHERE profile_id = ? LIMIT 1",
+          [ctx.profileId]
+        );
+        if (appRows[0]?.installed) {
+          const parsed = JSON.parse(appRows[0].installed);
+          if (Array.isArray(parsed)) installedApps = parsed.map((s) => String(s));
+        }
+      } catch {
+      }
+      let columnCounts = {};
+      try {
+        const colRows = await query(
+          `SELECT m.name AS tbl, p.name AS col
+           FROM sqlite_master m
+           JOIN pragma_table_info(m.name) p
+           WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE '_bk_%'`
+        );
+        for (const r of colRows) {
+          const k = String(r.tbl || "");
+          if (k) columnCounts[k] = (columnCounts[k] || 0) + 1;
+        }
+      } catch {
+        columnCounts = {};
+      }
+      return {
+        profile_id: ctx.profileId,
+        installed_apps: installedApps,
+        table_count: tables.length,
+        index_count: indexes.length,
+        trigger_count: triggers.length,
+        view_count: views.length,
+        column_counts_by_table: columnCounts,
+        ...includeAll ? { tables, indexes, triggers, views } : {},
+        note: "Full Rust schema DDL diffing & auto-provisioning run inside the BusinessKit desktop app."
+      };
+    }
+  },
+  {
+    name: "system_repair_db",
+    domain: "system",
+    description: "Install an app module schema (e.g. 'shop', 'tax', 'accounts', 'inbox', 'social') or repair core + all installed apps' missing tables and run additive column migrations.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        app_id: {
+          type: "string",
+          description: "Optional app slug to install or repair (e.g. 'shop', 'tax', 'accounts', 'inbox', 'social', 'domains', 'store', 'links')."
+        },
+        repair_all: {
+          type: "boolean",
+          description: "Provision core schema and all installed apps from profile_apps (defaults to true when app_id is omitted)."
+        },
+        run_migrations: {
+          type: "boolean",
+          description: "Run pending additive column migrations across UserDB tables (defaults to true)."
+        }
+      }
+    },
+    handler: async (args, ctx) => {
+      const appId = typeof args.app_id === "string" ? args.app_id.trim() : "";
+      return {
+        success: false,
+        profile_id: ctx.profileId,
+        app_id: appId || null,
+        desktop_repair_required: true,
+        error: "Full schema provisioning and additive migrations require the BusinessKit desktop app (run /db-status in the in-app Agent Chat or open Settings -> DB Status)."
+      };
+    }
+  },
+  {
+    name: "system_get_deploy_status",
+    domain: "system",
+    description: "Check Cloudflare connection status, current deployment URL, deployed version, latest release version, and whether deployment or update is available.",
+    inputSchema: {
+      type: "object",
+      properties: {}
+    },
+    handler: async (_args, ctx) => {
+      let cfConnected = false;
+      let cfAccountId = null;
+      try {
+        const rows = await query(
+          `SELECT extra, is_active FROM connections
+           WHERE (profile_id = ? OR profile_id = '' OR profile_id IS NULL)
+             AND LOWER(service) = 'cloudflare'
+           ORDER BY updated_at DESC, created_at DESC
+           LIMIT 1`,
+          [ctx.profileId]
+        );
+        if (rows[0]) {
+          cfConnected = (rows[0].is_active ?? 1) !== 0;
+          cfAccountId = rows[0].extra?.trim() || null;
+        }
+      } catch {
+      }
+      return {
+        profile_id: ctx.profileId,
+        cloudflare_connected: cfConnected,
+        cf_account_id: cfAccountId,
+        desktop_deploy_available: false,
+        message: "Full deployment history and live Cloudflare Worker deployment require the BusinessKit desktop app (Settings -> Deploy or in-app Agent Chat)."
+      };
+    }
+  },
+  {
+    name: "system_deploy_site",
+    domain: "system",
+    description: "Deploy or redeploy the active profile's website & unified Worker to Cloudflare using the saved Cloudflare connection. Always call system_get_deploy_status first to verify Cloudflare is connected.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        deploy_mode: {
+          type: "string",
+          enum: ["isolated", "shared_worker"],
+          description: "Optional deploy mode ('isolated' for dedicated worker, 'shared_worker' when attaching to deployment_id)."
+        },
+        deployment_id: {
+          type: "string",
+          description: "Optional parent deployment ID when attaching to an existing shared worker."
+        }
+      }
+    },
+    handler: async (_args, ctx) => {
+      return {
+        success: false,
+        profile_id: ctx.profileId,
+        desktop_deploy_available: false,
+        error: "Live Cloudflare Worker deployment requires the BusinessKit desktop app (run /deploy in the in-app Agent Chat or open Settings -> Deploy)."
+      };
+    }
   }
 ];
 
@@ -8467,6 +11300,8 @@ var allTools = [
   ...inboxTools,
   ...socialTools,
   ...automationTools,
+  ...artifactTools,
+  ...agentTools,
   ...systemTools
 ];
 var toolMap = /* @__PURE__ */ new Map();
@@ -8499,6 +11334,12 @@ var WRITE_TOOLS = /* @__PURE__ */ new Set([
   "crm_create_template",
   "blog_post_create",
   "content_update",
+  "content_delete",
+  "content_reorder",
+  "collection_create",
+  "collection_update",
+  "collection_reorder",
+  "collection_delete",
   "page_create",
   "page_update",
   "page_publish",
@@ -8535,7 +11376,18 @@ var WRITE_TOOLS = /* @__PURE__ */ new Set([
   "automation_create",
   "automation_update",
   "automation_run_now",
-  "profile_switch"
+  "artifact_create",
+  "artifact_edit",
+  "artifact_publish",
+  "artifact_unpublish",
+  "artifact_render",
+  "agent_bot_create",
+  "agent_bot_update",
+  "agent_command_create",
+  "agent_command_update",
+  "profile_switch",
+  "system_repair_db",
+  "system_deploy_site"
 ]);
 function getAllToolDefinitions() {
   return allTools.map((t) => ({
@@ -8706,23 +11558,29 @@ async function runOffDeviceInboxTick(explicitProfileId) {
     }
   }
   let digestCreated = false;
+  const digestEnabledVal = await getConfigVal(profileId, "inbox.digest_enabled");
+  const digestEnabled = digestEnabledVal === null || digestEnabledVal.trim() !== "false" && digestEnabledVal.trim() !== "0";
   const dt = /* @__PURE__ */ new Date();
   const digestHourRaw = Number(await getConfigVal(profileId, "inbox.digest_hour") ?? "9");
   const digestHour = Number.isFinite(digestHourRaw) && digestHourRaw >= 0 && digestHourRaw <= 23 ? digestHourRaw : 9;
   const todayStr = dt.toISOString().slice(0, 10);
   const lastDigestDate = await getConfigVal(profileId, "inbox.last_digest_date");
-  if (dt.getUTCHours() >= digestHour && lastDigestDate !== todayStr) {
+  if (digestEnabled && dt.getUTCHours() >= digestHour && lastDigestDate !== todayStr) {
+    const dayAgo = now - 86400;
     const countRows = await query(
       `SELECT
         (SELECT COUNT(*) FROM inbox_threads WHERE profile_id = ? AND state = 'needs_reply') AS nr,
         (SELECT COUNT(*) FROM inbox_threads WHERE profile_id = ? AND state = 'awaiting') AS aw,
         (SELECT COUNT(*) FROM inbox_messages WHERE profile_id = ? AND direction = 'out' AND author = 'agent' AND send_status = 'draft') AS dr,
-        (SELECT COUNT(*) FROM inbox_messages WHERE profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')) AS hd`,
-      [profileId, profileId, profileId, profileId]
+        (SELECT COUNT(*) FROM inbox_messages WHERE profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')) AS hd,
+        (SELECT COUNT(*) FROM agent_tasks WHERE profile_id = ? AND agent_id = 'inbox' AND status = 'awaiting_approval') AS ap,
+        (SELECT COUNT(*) FROM agent_tasks WHERE profile_id = ? AND agent_id = 'inbox' AND task_type IN ('inbox_stale_nudge', 'inbox_needs_reply_reminder') AND is_read = 0) AS ov,
+        (SELECT COUNT(*) FROM inbox_rule_executions WHERE profile_id = ? AND is_dry_run = 0 AND matched = 1 AND created_at >= ?) AS r24`,
+      [profileId, profileId, profileId, profileId, profileId, profileId, profileId, dayAgo]
     );
-    const c = countRows[0] ?? { nr: 0, aw: 0, dr: 0, hd: 0 };
+    const c = countRows[0] ?? { nr: 0, aw: 0, dr: 0, hd: 0, ap: 0, ov: 0, r24: 0 };
     await setConfigVal(profileId, "inbox.last_digest_date", todayStr);
-    if (Number(c.nr) + Number(c.aw) + Number(c.dr) + Number(c.hd) > 0) {
+    if (Number(c.nr) + Number(c.aw) + Number(c.dr) + Number(c.hd) + Number(c.ap) + Number(c.ov) > 0) {
       await execute(
         `INSERT OR IGNORE INTO agent_tasks
          (id, agent_id, profile_id, title, output, status, task_type, idempotency_key, is_read, completed_at, created_at, updated_at)
@@ -8731,7 +11589,7 @@ async function runOffDeviceInboxTick(explicitProfileId) {
           generateId("task"),
           profileId,
           `Daily Inbox Digest (${todayStr})`,
-          `Daily Inbox Digest (${todayStr}): ${c.nr} needing reply, ${c.dr} AI draft(s), ${c.hd} held, ${c.aw} waiting on reply.`,
+          `Daily Inbox Digest (${todayStr}): ${c.nr} To Reply, ${c.aw} Awaiting Reply, ${c.ov} Overdue Aging, ${c.dr} AI Draft(s), ${c.ap} Approval(s), ${c.hd} Held Message(s) \xB7 ${c.r24} rule execution(s) in last 24h.`,
           `inbox_digest:${profileId}:${todayStr}`,
           now,
           now,
@@ -8901,7 +11759,7 @@ async function startServer() {
   const server = new Server(
     {
       name: "io.github.businesskitai/agent",
-      version: "1.0.10"
+      version: "1.0.11"
     },
     {
       capabilities: {
@@ -8950,10 +11808,10 @@ async function runCliCommand(argv) {
   if (cmd === "tools") {
     const domainIdx = rest.indexOf("--domain");
     const domainFilter = domainIdx >= 0 ? rest[domainIdx + 1]?.toLowerCase() : void 0;
-    const list = getAllToolDefinitions().filter(
+    const list = allTools.filter(
       (t) => !domainFilter || t.domain === domainFilter || t.name.startsWith(domainFilter)
     );
-    console.log(JSON.stringify(list.map((t) => ({ name: t.name, description: t.description })), null, 2));
+    console.log(JSON.stringify(list.map((t) => ({ name: t.name, domain: t.domain, description: t.description })), null, 2));
     return true;
   }
   if (cmd === "call") {

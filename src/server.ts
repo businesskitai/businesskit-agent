@@ -9,7 +9,7 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
-import { getAllToolDefinitions, dispatchTool } from './tools/index.js';
+import { allTools, getAllToolDefinitions, dispatchTool } from './tools/index.js';
 import { isDbConfigured } from './db.js';
 import { runOffDeviceInboxTick, runOffDeviceSocialTick } from './worker-tick.js';
 
@@ -17,7 +17,7 @@ export async function startServer(): Promise<void> {
   const server = new Server(
     {
       name: 'io.github.businesskitai/agent',
-      version: '1.0.10',
+      version: '1.0.11',
     },
     {
       capabilities: {
@@ -74,10 +74,10 @@ export async function runCliCommand(argv: string[]): Promise<boolean> {
   if (cmd === 'tools') {
     const domainIdx = rest.indexOf('--domain');
     const domainFilter = domainIdx >= 0 ? rest[domainIdx + 1]?.toLowerCase() : undefined;
-    const list = getAllToolDefinitions().filter(
-      (t: any) => !domainFilter || t.domain === domainFilter || t.name.startsWith(domainFilter)
+    const list = allTools.filter(
+      (t) => !domainFilter || t.domain === domainFilter || t.name.startsWith(domainFilter)
     );
-    console.log(JSON.stringify(list.map((t) => ({ name: t.name, description: t.description })), null, 2));
+    console.log(JSON.stringify(list.map((t) => ({ name: t.name, domain: t.domain, description: t.description })), null, 2));
     return true;
   }
   if (cmd === 'call') {

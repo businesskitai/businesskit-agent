@@ -22,7 +22,9 @@ The setup wizard automatically locates the installed app binary, connects to you
 
 ---
 
-### Mode 2: Standalone / Cloud / Headless (No App Required)
+### Mode 2: Standalone / Cloud / Headless (No Desktop App)
+> **Recommended for desktop users:** Use **Mode 1 (`npx @businesskit/agent setup`)** whenever the BusinessKit desktop app is installed. Mode 1 uses your local encrypted desktop credentials (no plaintext `TURSO_AUTH_TOKEN` in `.env` or IDE MCP JSON files) and supports desktop-native operations like building/deploying your site to Cloudflare (`system_deploy_site`). Reserve Mode 2 for headless servers, Docker, CI, cloud MCP hosts, or read-only token setups (`TURSO_READ_ONLY_TOKEN`).
+
 Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine without the desktop app):
 
 1. **Configure `.env`** (see [`.env.example`](./.env.example)):
@@ -103,16 +105,19 @@ claude mcp add businesskit npx -y @businesskit/agent
 
 Capabilities and workflows are organized in modular reference files:
 
+- **Official Documentation**: [businesskit.io/docs](https://businesskit.io/docs/) — Full BusinessKit docs, guides, setup walkthroughs, and API references.
 - **Agent Operating Rules & Directives**: [`AGENTS.md`](./AGENTS.md) — Multi-profile operations, ledger invariants, and draft-first safeguards.
 - **Workflow Skills**: [`skills/`](./skills/)
   - [`skills/billing/SKILL.md`](./skills/billing/SKILL.md) — POS bills, B2B invoices, and payment tracking.
   - [`skills/inventory/SKILL.md`](./skills/inventory/SKILL.md) — Stock levels, purchase invoices, and price lists.
   - [`skills/cms/SKILL.md`](./skills/cms/SKILL.md) — Multi-hub CMS publishing (Blog, Newsletter, Guides, Notes).
   - [`skills/pages/SKILL.md`](./skills/pages/SKILL.md) — Visual site builder, section schemas, and custom components.
+  - [`skills/artifacts/SKILL.md`](./skills/artifacts/SKILL.md) — Self-contained HTML reports, 1920x1080 slide decks, social carousels, and HyperFrames videos.
   - [`skills/crm/SKILL.md`](./skills/crm/SKILL.md) — Contact cards, lead tracking, and tags.
   - [`skills/inbox/SKILL.md`](./skills/inbox/SKILL.md) — Thread triage, 2FA OTP code extraction, and reply drafting.
   - [`skills/domains/SKILL.md`](./skills/domains/SKILL.md) — Expiry horizons and renewal reminders.
-- **Universal Slash Commands**: [`commands/`](./commands/) — 23 ready-to-run agent commands (`/create-new-bill`, `/write-docs`, `/create-page`, `/add-inventory-from-invoice`, etc.).
+- **Domain Agents**: [`agents/`](./agents/) — One specialist agent reference per domain (`agents/<domain>.md`) listing all related `/slash` commands while relying on [`skills/`](./skills/) and [`src/tools/`](./src/tools/).
+- **Universal Slash Commands**: [`commands/`](./commands/) — Ready-to-run command prompts (`/create-new-bill`, `/write-docs`, `/create-page`, `/db-status`, `/deploy`, etc.).
 - **MCP Server Source**: [`src/server.ts`](./src/server.ts) and [`src/tools/`](./src/tools/) — Typed tool implementations and schemas.
 
 - If you have a big idea you'd like us to consider, feel free to [open a discussion](https://github.com/businesskitai/businesskit-agent/discussions) about it.

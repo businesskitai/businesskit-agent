@@ -25,6 +25,7 @@ else
   curl -sL "https://github.com/businesskitai/businesskit-agent/archive/refs/heads/main.tar.gz" | tar -xz -C "${TEMP_BACKUP}"
   EXTRACTED_DIR=$(find "${TEMP_BACKUP}" -maxdepth 1 -name "businesskit-agent-*" | head -n 1)
   if [ -n "$EXTRACTED_DIR" ]; then
+    cp -r "${EXTRACTED_DIR}/agents" "${ROOT_DIR}/" 2>/dev/null || true
     cp -r "${EXTRACTED_DIR}/commands" "${ROOT_DIR}/"
     cp -r "${EXTRACTED_DIR}/skills" "${ROOT_DIR}/"
     cp -r "${EXTRACTED_DIR}/rules" "${ROOT_DIR}/" 2>/dev/null || true

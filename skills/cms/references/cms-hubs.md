@@ -13,7 +13,10 @@ Used for written publishing, technical documentation, media streaming, guides, a
 | **Docs** | `docs` | `cat_32` | `cc55cc55-0001-4000-8000-000000000032` | Documentation, help center, and support articles |
 | **Blog** | `blog` | `cat_35` | `cc55cc55-0001-4000-8000-000000000035` | Company announcements, insights, and editorial articles |
 | **Guides** | `guides` | `cat_36` | `cc55cc55-0001-4000-8000-000000000036` | Actionable how-to tutorials and step walkthroughs |
-| **Notes** | `notes` | `cat_37` | `cc55cc55-0001-4000-8000-000000000037` | Short memos, changelogs, TILs, and audience notes |
+| **Notes** | `notes` | `cat_37` | `cc55cc55-0001-4000-8000-000000000037` | Short memos, TILs, and audience notes |
+| **Changelog** | `changelog` | `cat_52` | `cc55cc55-0001-4000-8000-000000000052` | Product updates and release notes |
+| **Use Cases** | `use-cases` | `cat_53` | `cc55cc55-0001-4000-8000-000000000053` | Real-world use cases and workflows |
+| **Solutions** | `solutions` | `cat_54` | `cc55cc55-0001-4000-8000-000000000054` | Industry and role-based solutions |
 | **Newsletter** | `n` | `cat_20` | `cc55cc55-0001-4000-8000-000000000020` | Reader email issues, curated digests, and CTAs |
 | **Posts** | `posts` | `cat_45` | `cc55cc55-0001-4000-8000-000000000045` | Quick social-style posts and micro-updates |
 | **Videos** | `videos` | `cat_46` | `cc55cc55-0001-4000-8000-000000000046` | Video library and embedded tutorials |

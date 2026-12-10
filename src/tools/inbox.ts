@@ -83,6 +83,36 @@ function wrapOptUntrusted(raw: string | null | undefined): string | null {
   return wrapUntrustedEmailData(String(raw));
 }
 
+function sanitizeAddrOnly(raw: string): string {
+  const trimmed = raw.trim();
+  const l = trimmed.lastIndexOf('<');
+  const r = trimmed.lastIndexOf('>');
+  if (l !== -1 && r > l + 1) {
+    const inner = trimmed.slice(l + 1, r).trim();
+    if (inner.includes('@') && !/\s/.test(inner)) {
+      return inner.toLowerCase();
+    }
+  }
+  if (trimmed.includes('@') && !/\s/.test(trimmed)) {
+    return trimmed.toLowerCase();
+  }
+  return wrapUntrustedEmailData(trimmed);
+}
+
+function sanitizeAddrList(addrs: unknown[]): string[] {
+  return addrs.map((s) => sanitizeAddrOnly(String(s ?? '')));
+}
+
+async function ensureThreadNotHeld(threadId: string, profileId: string): Promise<void> {
+  const heldRows = await query<{ cnt: number }>(
+    "SELECT COUNT(*) AS cnt FROM inbox_messages WHERE thread_id = ? AND profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')",
+    [threadId, profileId]
+  );
+  if (Number(heldRows[0]?.cnt || 0) > 0) {
+    throw new Error('Refused: thread contains held/suspicious messages — release them first');
+  }
+}
+
 function capStr(s: string, maxChars: number): string {
   const chars = Array.from(s);
   return chars.length <= maxChars ? s : chars.slice(0, maxChars).join('');
@@ -106,33 +136,10 @@ function extractCodeFromText(text: string): string | null {
   return standalone ? standalone[0] : null;
 }
 
-async function resolveR2AttachmentUrl(profileId: string, r2Key: string | null): Promise<string | null> {
-  if (!r2Key || !r2Key.trim()) return null;
-  const cleanKey = r2Key.trim().replace(/^\/+/, '');
-  try {
-    const connRows = await query<{ url: string | null; extra: string | null }>(
-      "SELECT url, extra FROM connections WHERE (profile_id = ? OR profile_id = '' OR profile_id IS NULL) AND (LOWER(service) LIKE '%r2%' OR LOWER(name) LIKE '%r2%') AND is_active = 1 ORDER BY created_at DESC LIMIT 1",
-      [profileId]
-    );
-    const row = connRows[0];
-    if (!row) return null;
-    let pub = String(row.url || '').trim();
-    if (row.extra) {
-      try {
-        const extra = JSON.parse(row.extra);
-        const exPub = String(extra?.public_url || '').trim();
-        if (exPub && exPub !== 'null') pub = exPub;
-      } catch {
-        // extra may be plain account_id string
-      }
-    }
-    if (!pub || pub === 'null') return null;
-    const base = pub.replace(/\/+$/, '');
-    const prefix = base.startsWith('http://') || base.startsWith('https://') ? base : `https://${base}`;
-    return `${prefix}/${cleanKey}`;
-  } catch {
-    return null;
-  }
+// Inbox attachments stay private in R2 (never served via public CDN/domain URLs).
+// Clients download via authenticated app/API handlers or short-lived signed GET links.
+async function resolveR2AttachmentUrl(_profileId: string, _r2Key: string | null): Promise<string | null> {
+  return null;
 }
 
 export const inboxTools: ToolDefinition[] = [
@@ -155,6 +162,7 @@ export const inboxTools: ToolDefinition[] = [
       if (!threadId) throw new Error('Missing required field: thread_id');
       if (!category) throw new Error('Missing required field: category');
 
+      await ensureThreadNotHeld(threadId, profileId);
       await loadThreadMeta(threadId, profileId);
 
       await execute(
@@ -196,6 +204,7 @@ export const inboxTools: ToolDefinition[] = [
           ? Number(args.snoozed_until)
           : null;
 
+      await ensureThreadNotHeld(threadId, profileId);
       await loadThreadMeta(threadId, profileId);
 
       await execute(
@@ -225,6 +234,7 @@ export const inboxTools: ToolDefinition[] = [
       if (!threadId) throw new Error('Missing required field: thread_id');
       if (!label) throw new Error('Missing required field: label');
 
+      await ensureThreadNotHeld(threadId, profileId);
       const { labels } = await loadThreadMeta(threadId, profileId);
       if (!labels.includes(label)) {
         labels.push(label);
@@ -262,6 +272,7 @@ export const inboxTools: ToolDefinition[] = [
         throw new Error(`Invalid entity_type '${entityType}' — must be customer|vendor|contact`);
       }
 
+      await ensureThreadNotHeld(threadId, profileId);
       await loadThreadMeta(threadId, profileId);
 
       await execute(
@@ -311,13 +322,7 @@ export const inboxTools: ToolDefinition[] = [
       if (!body) throw new Error('Missing required field: body');
 
       // Guard: refuse held/suspicious inbound threads
-      const heldRows = await query<{ cnt: number }>(
-        "SELECT COUNT(*) AS cnt FROM inbox_messages WHERE thread_id = ? AND profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')",
-        [threadId, profileId]
-      );
-      if (Number(heldRows[0]?.cnt || 0) > 0) {
-        throw new Error('Cannot draft reply: thread contains held/suspicious messages — release them first');
-      }
+      await ensureThreadNotHeld(threadId, profileId);
 
       const { subject: threadSubject } = await loadThreadMeta(threadId, profileId);
 
@@ -496,6 +501,7 @@ export const inboxTools: ToolDefinition[] = [
       const threadId = String(args.thread_id || '').trim();
       if (!threadId) throw new Error('Missing required field: thread_id');
 
+      await ensureThreadNotHeld(threadId, profileId);
       const { labels } = await loadThreadMeta(threadId, profileId);
       const nextLabels = labels.filter((l) => l.toUpperCase() !== 'INBOX');
 
@@ -554,7 +560,7 @@ export const inboxTools: ToolDefinition[] = [
   {
     name: 'inbox_tool_save_attachments',
     domain: 'inbox',
-    description: "Inspect and record attachment metadata on a message (verifying storage='r2' or 'provider' without violating schema checks).",
+    description: "Inspect and record attachment metadata on a message (R2 attachments stay private with storage='r2' and null public url).",
     inputSchema: {
       type: 'object',
       properties: {
@@ -734,7 +740,7 @@ export const inboxTools: ToolDefinition[] = [
           message_count: Number(r.message_count ?? 0),
           linked_entity_type: r.linked_entity_type ?? null,
           linked_entity_id: r.linked_entity_id ?? null,
-          latest_from_addr: r.from_addr ?? null,
+          latest_from_addr: r.from_addr ? sanitizeAddrOnly(String(r.from_addr)) : null,
           latest_from_name: wrapOptUntrusted(r.from_name),
           latest_snippet: wrapOptUntrusted(r.snippet),
           latest_screen_status: r.screen_status ?? null,
@@ -775,7 +781,18 @@ export const inboxTools: ToolDefinition[] = [
           "SELECT id, TRIM(first_name || ' ' || COALESCE(last_name,'')) AS name, email, company, phone, job_title, icp_match FROM crm_contacts WHERE id = ? AND profile_id = ? LIMIT 1",
           [tr.linked_entity_id, ctx.profileId]
         );
-        if (cRows.length > 0) linkedContact = cRows[0];
+        if (cRows.length > 0) {
+          const cr = cRows[0];
+          linkedContact = {
+            id: cr.id,
+            name: wrapOptUntrusted(cr.name),
+            email: cr.email ? sanitizeAddrOnly(String(cr.email)) : null,
+            company: wrapOptUntrusted(cr.company),
+            phone: wrapOptUntrusted(cr.phone),
+            job_title: wrapOptUntrusted(cr.job_title),
+            icp_match: wrapOptUntrusted(cr.icp_match),
+          };
+        }
       }
 
       const mRows = await query<any>(
@@ -822,9 +839,9 @@ export const inboxTools: ToolDefinition[] = [
           id: mr.id,
           direction: mr.direction,
           author: mr.author,
-          from_addr: mr.from_addr,
+          from_addr: sanitizeAddrOnly(String(mr.from_addr || '')),
           from_name: wrapOptUntrusted(mr.from_name),
-          to_addrs: toAddrs,
+          to_addrs: sanitizeAddrList(Array.isArray(toAddrs) ? toAddrs : []),
           subject: wrapOptUntrusted(mr.subject),
           snippet: wrapOptUntrusted(mr.snippet),
           body_text: bodyWrapped,
@@ -980,6 +997,7 @@ export const inboxTools: ToolDefinition[] = [
       const threadId = String(args.thread_id || '').trim();
       const label = String(args.label || '').trim();
       if (!threadId || !label) throw new Error('thread_id and label are required');
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       const { labels } = await loadThreadMeta(threadId, ctx.profileId);
       const next = labels.filter((l) => l.toLowerCase() !== label.toLowerCase());
       await execute(
@@ -1002,6 +1020,7 @@ export const inboxTools: ToolDefinition[] = [
       const threadId = String(args.thread_id || '').trim();
       const isUnread = Number(args.is_unread ?? 0);
       if (isUnread !== 0 && isUnread !== 1) throw new Error('is_unread must be 0 or 1');
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       await loadThreadMeta(threadId, ctx.profileId);
       await execute(
         "UPDATE inbox_threads SET is_unread = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -1027,6 +1046,7 @@ export const inboxTools: ToolDefinition[] = [
       const threadId = String(args.thread_id || '').trim();
       const until = Number(args.snoozed_until);
       if (!threadId || !Number.isFinite(until)) throw new Error('thread_id and snoozed_until are required');
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       await loadThreadMeta(threadId, ctx.profileId);
       await execute(
         "UPDATE inbox_threads SET state = 'snoozed', snoozed_until = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -1048,6 +1068,7 @@ export const inboxTools: ToolDefinition[] = [
       const threadId = String(args.thread_id || '').trim();
       const summary = String(args.summary || '').trim();
       if (!threadId || !summary) throw new Error('thread_id and summary are required');
+      await ensureThreadNotHeld(threadId, ctx.profileId);
       await loadThreadMeta(threadId, ctx.profileId);
       await execute(
         "UPDATE inbox_threads SET agent_summary = ?, updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
@@ -1205,6 +1226,11 @@ export const inboxTools: ToolDefinition[] = [
           ? args.actions
           : JSON.stringify(args.actions)
         : '[{"type":"run_agent"}]';
+      try {
+        JSON.parse(actionsJson);
+      } catch {
+        throw new Error('actions must be valid JSON');
+      }
       const id = generateId('rule');
       const now = Math.floor(Date.now() / 1000);
       await execute(
@@ -1324,7 +1350,17 @@ export const inboxTools: ToolDefinition[] = [
         throw new Error("Agent mailbox creation supports already-connected 'hosted', 'gmail', or 'outlook' mailboxes");
       }
       const purpose = String(args.purpose || 'general').trim();
+      if (purpose !== 'general' && purpose !== 'agent') {
+        throw new Error("Invalid purpose — must be 'general' or 'agent'");
+      }
       const agentAccess = String(args.agent_access || 'draft').trim();
+      if (!['none', 'triage', 'draft', 'send_auto'].includes(agentAccess)) {
+        throw new Error('Invalid agent_access — must be none|triage|draft|send_auto');
+      }
+      const sendProviderPreview = kind === 'hosted' ? String(args.send_provider || 'cf_email').trim() : 'provider';
+      if (!['provider', 'ses', 'cf_email', 'smtp'].includes(sendProviderPreview)) {
+        throw new Error('Invalid send_provider');
+      }
       const approved = args.approved === true;
       const setupCfRouting = args.setup_cf_routing === true;
       const targetSvc = kind === 'hosted' ? 'cloudflare' : kind;

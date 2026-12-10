@@ -12,9 +12,11 @@ required_tools: ["content_get", "content_update", "content_list"]
 Fetch, revise, and update an existing post, documentation article, guide, or newsletter.
 
 ## Available Tools
-- `content_get(id: string)`: Retrieves current article body HTML, metadata, and status.
-- `content_update(id: string, title?: string, body_html?: string, excerpt?: string, collection_id?: string, seo_title?: string, seo_description?: string, published?: boolean)`: Saves edits.
-- `content_list(category_id?: string, content_type?: string)`: Discovers article IDs.
+- `content_get(content_id_or_slug: string, content_type?: string)`: Retrieves current article body HTML, metadata, `order_index`, and status.
+- `content_update(content_id_or_slug: string, title?: string, subtitle?: string, body_html?: string, excerpt?: string, collection?: string, order_index?: number, seo_title?: string, seo_description?: string, faqs?: array, published?: boolean, archived?: boolean)`: Saves edits.
+- `content_list(content_type?: string, collection?: string, search?: string)`: Discovers article IDs and collections.
+- `content_reorder(items: [{ content_id_or_slug, order_index, collection? }])`: Bulk-reorders entries.
+- `content_delete(content_id_or_slug?: string, content_ids?: string[])`: Soft-archives entries (`archived = 1`, never hard-deletes).
 
 ## Accepted Arguments
 - `/update-content <id>` e.g. `/update-content post_821`

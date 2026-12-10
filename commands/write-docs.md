@@ -14,8 +14,9 @@ cms_slug: "docs"
 Create or update structured technical reference and knowledge base documentation with interactive widgets, multi-step instructions, and syntax-highlighted code.
 
 ## Available Tools
-- `content_list(category_id?: string, content_type?: string)`: Checks existing collections and articles in the Docs hub.
-- `blog_post_create(title: string, body_html: string, category_id?: string, collection_id?: string, content_type?: string, excerpt?: string, seo_title?: string, seo_description?: string, published?: boolean)`: Publishes the documentation article.
+- `content_list(content_type?: string, collection?: string, limit?: number)`: Checks existing collections and articles in the Docs hub.
+- `collection_list` / `collection_create` / `collection_reorder`: Inspect, create, or set `order_index` (`sort_order`) on root/child collections.
+- `blog_post_create(title: string, body_html: string, collection?: string, content_type?: string, excerpt?: string, seo_title?: string, seo_description?: string, order_index?: number, published?: boolean)`: Publishes the documentation article.
 
 ## Accepted Arguments
 - `/write-docs <title>` e.g. `/write-docs Setup MCP Server`

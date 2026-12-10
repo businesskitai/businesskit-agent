@@ -81,27 +81,26 @@ Collections serve two vital architectural roles in BusinessKit:
 
 ## 4. Tool Workflows
 
-### Create Content
+### Create Content (with `order_index` & Collection Order)
 ```json
 call_tool("blog_post_create", {
   "content_type": "blog",
-  "category_id": "cat_35",
-  "collection_id": "col_billing",
+  "collection": "col_billing",
+  "collection_order": 4,
   "title": "5 Ways to Automate Invoicing",
   "excerpt": "Discover how automated billing saves hours every week.",
   "seo_title": "5 Ways to Automate Invoicing | BusinessKit",
+  "order_index": 1,
   "body_html": "<p>Opening hook...</p><h2>1. Digital Invoices</h2><p>...</p>",
   "published": false
 })
 ```
 
-### Update Existing Content
-```json
-call_tool("content_update", {
-  "id": "post_123",
-  "content": "<h2>Updated Section</h2><p>Refined text...</p>"
-})
-```
+### Update, Reorder, or Soft-Archive Content & Collections
+- **Update content**: `content_update({ "content_id_or_slug": "post_123", "body_html": "<h2>Updated</h2>...", "order_index": 2 })`
+- **Reorder content**: `content_reorder({ "items": [{ "content_id_or_slug": "post_123", "order_index": 1 }] })`
+- **Manage collections (`order_index` + `sort_order`)**: `collection_list`, `collection_create`, `collection_update`, `collection_reorder`
+- **Safe delete (soft-archive only)**: `content_delete` and `collection_delete` always set `archived = 1` (never hard-delete) so work stays reversible.
 
 ---
 
@@ -109,3 +108,4 @@ call_tool("content_update", {
 
 - [`references/html-blocks.md`](./references/html-blocks.md) — Exact markup snippets for every supported TipTap block and widget.
 - [`references/cms-hubs.md`](./references/cms-hubs.md) — Full catalog of all 30 canonical CMS hubs with their `category_id`, `cms_id`, and `slug`.
+- [`references/seo-aeo.md`](./references/seo-aeo.md) — SEO & AEO metadata lengths, answer-first structure, internal linking, and `/seo-audit` checklist.

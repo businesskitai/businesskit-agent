@@ -47,7 +47,7 @@ test('TS allTools covers 100% of Rust desktop registry() tools without drift', (
     const dom = b.match(/domain:\s*"([^"]+)"/)?.[1];
     if (nm && dom) rustTools.set(nm, dom);
   }
-  assert.equal(rustTools.size, 100, `Expected 100 ToolSpecs in Rust registry(), found ${rustTools.size}`);
+  assert.equal(rustTools.size, 126, `Expected 126 ToolSpecs in Rust registry(), found ${rustTools.size}`);
 
   const tsByName = new Map(allTools.map((t) => [t.name, t]));
   const missingInTs = [...rustTools.keys()].filter((name) => !tsByName.has(name));

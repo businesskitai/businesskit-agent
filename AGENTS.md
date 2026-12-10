@@ -43,70 +43,27 @@ You are operating a business through **BusinessKit**. You interact with the busi
 
 ---
 
-## 2. Available Domain Tools Overview
+## 2. Domain Routing Index
 
-| Domain | Key Tools | Notes |
-| :--- | :--- | :--- |
-| **System** | `system_get_capabilities`, `profile_list`, `profile_switch` | Check active features, list profiles, switch organizations. |
-| **Docs & CMS** | `blog_post_create`, `content_list`, `content_get`, `content_update` | Articles, documentation (`cat_32`), guides (`cat_36`), blogs. |
-| **Pages & Web** | `page_create`, `page_get`, `page_update`, `page_publish`, `page_list`, `component_create`, `component_list`, `component_get`, `page_get_section_schema` | Visual storefront, landing pages, custom HTML/CSS components. |
-| **Shop & POS** | `shop_create_new_bill`, `invoice_create`, `invoice_send` | POS walk-in billing, B2B invoices, sales orders. |
-| **Inventory** | `inventory_add_stock`, `inventory_get_levels`, `inventory_receive_purchase_invoice`, `product_update_pricing` | Physical stock levels, purchase bills, price lists. |
-| **CRM** | `contact_create`, `contact_update` | Customer contacts, leads, companies, phone/email. |
-| **Inbox** | `inbox_tool_list_mailboxes`, `inbox_tool_search_threads`, `inbox_tool_get_thread`, `inbox_tool_list_drafts`, `inbox_tool_list_held`, `inbox_tool_list_rules`, `inbox_tool_get_digest`, `inbox_tool_extract_verification_code`, `inbox_tool_save_attachments`, `inbox_tool_set_category`, `inbox_tool_set_state`, `inbox_tool_add_label`, `inbox_tool_remove_label`, `inbox_tool_mark_read`, `inbox_tool_snooze`, `inbox_tool_save_summary`, `inbox_tool_link_entity`, `inbox_tool_archive`, `inbox_tool_draft_reply`, `inbox_tool_compose_draft`, `inbox_tool_propose_send`, `inbox_tool_schedule_send`, `inbox_tool_create_rule`, `inbox_tool_add_address_rule`, `inbox_tool_release_held`, `inbox_tool_create_mailbox` | Full multi-mailbox read, R2 attachment URLs, triage, Reply Zero drafts & approvals, screening & mailbox onboarding (`bk tools --domain inbox_tool_`, `bk tick-inbox`). |
-| **Domains** | `domain_list_expiring`, `domain_set_agent_notes` | Monitor domain expiration and agent notes. |
+Load the matching [`agents/<domain>.md`](./agents/) file on demand for that domain's `/slash` commands and scoped MCP tools (full tool schemas come from MCP `tools/list`):
 
----
-
-## 3. Workflow Skills
-
-When handling specific domain tasks, reference the relevant declarative skill in `skills/`:
-- **Universal CMS & Cross-Hub Publishing**: `skills/cms/SKILL.md` (with `references/cms-hubs.md`, `references/html-blocks.md`)
-- **Technical Documentation & Knowledge Base**: `skills/docs/SKILL.md` (with `references/how-to.md`)
-- **Visual Website & Pages**: `skills/pages/SKILL.md` (with `references/sections-catalog.json`)
-- **Shop Billing & Invoicing**: `skills/billing/SKILL.md`
-- **Inventory & Purchasing**: `skills/inventory/SKILL.md`
-- **CRM & Customer Pipeline**: `skills/crm/SKILL.md`
-- **Inbox & Support Triage**: `skills/inbox/SKILL.md`
-- **Brand Identity & Voice**: `skills/brand/SKILL.md`
-- **Writing Humanizer**: `skills/humanizer/SKILL.md`
-- **Sales Copywriting**: `skills/copywriting/SKILL.md`
-- **Social Media**: `skills/social/SKILL.md`
-
----
-
-## 4. Universal Commands Registry
-
-When the user requests standard business workflows (via slash commands or natural language), execute the matching specification from `commands/`:
-
-| Command | File | Primary MCP Tool | Description |
+| Domain | Agent Guide | Skill(s) | Scope |
 | :--- | :--- | :--- | :--- |
-| `/write-docs` | `commands/write-docs.md` | `blog_post_create` | Write technical documentation or knowledge base article (`cat_32`) |
-| `/write-blog` | `commands/write-blog.md` | `blog_post_create` | Draft or publish a blog article with clean HTML (`cat_35`) |
-| `/write-guide` | `commands/write-guide.md` | `blog_post_create` | Step-by-step how-to guide with prerequisites and FAQs (`cat_36`) |
-| `/write-newsletter` | `commands/write-newsletter.md` | `blog_post_create` | Conversational email newsletter issue with sections and CTA (`cat_20`) |
-| `/list-content` | `commands/list-content.md` | `content_list` | List existing articles, docs, and child collections |
-| `/update-content` | `commands/update-content.md` | `content_update` | Edit body HTML, metadata, or publish status |
-| `/seo-audit` | `commands/seo-audit.md` | `content_get`, `content_update` | Audit SEO titles, meta descriptions, and keywords |
-| `/create-page` | `commands/create-page.md` | `page_create` | Assemble a complete landing page using native visual sections |
-| `/update-page` | `commands/update-page.md` | `page_update` | Update sections, copy, or settings on an existing page |
-| `/publish-page` | `commands/publish-page.md` | `page_publish` | Toggle page live/published status |
-| `/list-pages` | `commands/list-pages.md` | `page_list` | List all website pages and publication statuses |
-| `/create-component` | `commands/create-component.md` | `component_create` | Generate a bespoke custom component in `user_components` |
-| `/list-components` | `commands/list-components.md` | `component_list` | List custom components stored in `user_components` |
-| `/create-new-bill` | `commands/create-new-bill.md` | `shop_create_new_bill` | Immediate POS billing receipt, natural language or handwritten bill |
-| `/create-invoice` | `commands/create-invoice.md` | `invoice_create` | Draft a formal itemized B2B customer invoice |
-| `/send-invoice` | `commands/send-invoice.md` | `invoice_send` | Send invoice via email and generate payment link |
-| `/update-price` | `commands/update-price.md` | `product_update_pricing` | Update retail selling price, cost, or discount floor |
-| `/add-inventory-from-invoice` | `commands/add-inventory-from-invoice.md` | `inventory_receive_purchase_invoice` | Scan purchase invoice to restock items and post accounting |
-| `/check-stock` | `commands/check-stock.md` | `inventory_get_levels` | Query on-hand inventory levels and low-stock alerts |
-| `/adjust-stock` | `commands/adjust-stock.md` | `inventory_add_stock` | Record damage, shrinkage, or audit count variances |
-| `/add-contact` | `commands/add-contact.md` | `contact_create` | Register a new client, lead, or supplier in CRM |
-| `/update-contact` | `commands/update-contact.md` | `contact_update` | Update contact information, company, or tags |
-| `/inbox` | `commands/inbox.md` | `inbox_tool_get_digest` | Inbox Today briefing: unread Primary, needs reply, held messages, pending agent drafts |
-| `/triage` | `commands/triage.md` | `inbox_tool_search_threads`, `inbox_tool_set_state` | Classify & summarise unlabelled threads, apply rules |
-| `/reply` | `commands/reply.md` | `inbox_tool_get_thread`, `inbox_tool_draft_reply` | Draft a contextual reply grounded in thread history + CRM + brand voice |
-| `/drafts` | `commands/drafts.md` | `inbox_tool_list_drafts`, `inbox_tool_propose_send` | Review pending agent drafts and queue approvals |
-| `/otp` | `commands/otp.md` | `inbox_tool_extract_verification_code` | Extract 4–8 digit OTP / 2FA codes cleanly |
-| `/inbox-rules` | `commands/inbox-rules.md` | `inbox_tool_list_rules`, `inbox_tool_create_rule` | Inspect or create plain-English triage & sender rules |
-| `/capabilities` | `commands/capabilities.md` | `system_get_capabilities` | Discover active modules, profile settings, and tools |
+| **System & Core** | [`agents/system.md`](./agents/system.md) | — | Capabilities, profiles, UserDB status/repair, Cloudflare deploy (`/db-status`, `/deploy`, `/install-app`). |
+| **Agents & Analytics** | [`agents/agents.md`](./agents/agents.md) | [`skills/agents/SKILL.md`](./skills/agents/SKILL.md) | Custom `@slug` bots, custom `/slash` commands, AI cost & token analytics. |
+| **Automations** | [`agents/automation.md`](./agents/automation.md) | — | Inactive cloud workflows, cron schedules, test runs, and logs. |
+| **Docs & CMS** | [`agents/content.md`](./agents/content.md) | [`skills/cms/SKILL.md`](./skills/cms/SKILL.md), [`skills/docs/SKILL.md`](./skills/docs/SKILL.md) | Blogs, newsletters, docs (`cat_32`), guides (`cat_36`), collections, SEO. |
+| **Pages & Web** | [`agents/pages.md`](./agents/pages.md) | [`skills/pages/SKILL.md`](./skills/pages/SKILL.md) | Landing/site pages, native section schemas, custom components. |
+| **Artifacts Studio** | [`agents/artifacts.md`](./agents/artifacts.md) | [`skills/artifacts/SKILL.md`](./skills/artifacts/SKILL.md) | HTML reports, 1920x1080 slides, carousels, HyperFrames video. |
+| **Shop, POS & Inventory** | [`agents/shop.md`](./agents/shop.md) | [`skills/billing/SKILL.md`](./skills/billing/SKILL.md), [`skills/inventory/SKILL.md`](./skills/inventory/SKILL.md) | Walk-in bills, B2B invoices, stock ledger, purchase restock, pricing. |
+| **CRM** | [`agents/crm.md`](./agents/crm.md) | [`skills/crm/SKILL.md`](./skills/crm/SKILL.md) | Contacts, pipeline deals, tasks, billing follow-ups, invoice chase. |
+| **Inbox** | [`agents/inbox.md`](./agents/inbox.md) | [`skills/inbox/SKILL.md`](./skills/inbox/SKILL.md) | Multi-mailbox digest, triage, OTP extraction, drafts, send approvals, rules. |
+| **Social** | [`agents/social.md`](./agents/social.md) | [`skills/social/SKILL.md`](./skills/social/SKILL.md) | Accounts, drafts, repurposing, social inbox, analytics, competitors. |
+| **Domains** | [`agents/domains.md`](./agents/domains.md) | — | Expiring domains and registrar renewal notes. |
+
+---
+
+## 3. Craft Skills & Commands
+
+- **Cross-cutting writing skills:** [`skills/brand/SKILL.md`](./skills/brand/SKILL.md) (brand voice), [`skills/humanizer/SKILL.md`](./skills/humanizer/SKILL.md) (natural writing), [`skills/copywriting/SKILL.md`](./skills/copywriting/SKILL.md) (sales copy) — full index in [`skills/README.md`](./skills/README.md).
+- **Slash commands:** Individual command prompts live in [`commands/`](./commands/); per-domain command summaries live in [`agents/`](./agents/). Use `system_get_capabilities` for live domain discovery.

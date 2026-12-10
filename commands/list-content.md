@@ -12,7 +12,8 @@ required_tools: ["content_list"]
 List published and draft articles across Blog, Knowledge Base / Docs, Step-by-Step Guides, Newsletters, or custom hubs.
 
 ## Available Tools
-- `content_list(category_id?: string, content_type?: string, published_only?: boolean)`: Retrieves article listings and child collections.
+- `content_list(content_type?: string, collection?: string, search?: string, published_only?: boolean, limit?: number, offset?: number)`: Retrieves ordered article listings (`title`, `slug`, `description`, `excerpt`, `order_index`) and collections (max 500 per page).
+- `collection_list(content_type?: string, parent_id?: string, include_archived?: boolean)`: Retrieves collections/subcollections with `order_index`, `sort_order`, and `item_count`.
 
 ## Accepted Arguments
 - All hubs: `/list-content`

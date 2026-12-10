@@ -18,6 +18,8 @@ const SEND_TOOLS = new Set([
   'social_tool_propose_action',
   'social_tool_draft_broadcast',
   'page_publish',
+  'artifact_publish',
+  'system_deploy_site',
 ]);
 
 const CLI_ONLY_TOOLS = new Set(['profile_list', 'profile_switch']);
@@ -39,6 +41,8 @@ function classifyRisk(name: string): 'read' | 'draft' | 'write' | 'send' {
     name === 'page_list' ||
     name === 'component_list' ||
     name === 'component_get' ||
+    name === 'artifact_list' ||
+    name === 'artifact_get' ||
     name === 'profile_list' ||
     name === 'inbox_tool_find_thread' ||
     name === 'inbox_tool_extract_verification_code' ||

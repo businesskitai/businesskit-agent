@@ -172,25 +172,31 @@ export async function runOffDeviceInboxTick(explicitProfileId?: string): Promise
     }
   }
 
-  // 4. Daily digest (once per UTC day after digest_hour)
+  // 4. Daily digest (once per UTC day after digest_hour, respecting inbox.digest_enabled)
   let digestCreated = false;
+  const digestEnabledVal = await getConfigVal(profileId, 'inbox.digest_enabled');
+  const digestEnabled = digestEnabledVal === null || (digestEnabledVal.trim() !== 'false' && digestEnabledVal.trim() !== '0');
   const dt = new Date();
   const digestHourRaw = Number((await getConfigVal(profileId, 'inbox.digest_hour')) ?? '9');
   const digestHour = Number.isFinite(digestHourRaw) && digestHourRaw >= 0 && digestHourRaw <= 23 ? digestHourRaw : 9;
   const todayStr = dt.toISOString().slice(0, 10);
   const lastDigestDate = await getConfigVal(profileId, 'inbox.last_digest_date');
-  if (dt.getUTCHours() >= digestHour && lastDigestDate !== todayStr) {
-    const countRows = await query<{ nr: number; aw: number; dr: number; hd: number }>(
+  if (digestEnabled && dt.getUTCHours() >= digestHour && lastDigestDate !== todayStr) {
+    const dayAgo = now - 86_400;
+    const countRows = await query<{ nr: number; aw: number; dr: number; hd: number; ap: number; ov: number; r24: number }>(
       `SELECT
         (SELECT COUNT(*) FROM inbox_threads WHERE profile_id = ? AND state = 'needs_reply') AS nr,
         (SELECT COUNT(*) FROM inbox_threads WHERE profile_id = ? AND state = 'awaiting') AS aw,
         (SELECT COUNT(*) FROM inbox_messages WHERE profile_id = ? AND direction = 'out' AND author = 'agent' AND send_status = 'draft') AS dr,
-        (SELECT COUNT(*) FROM inbox_messages WHERE profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')) AS hd`,
-      [profileId, profileId, profileId, profileId]
+        (SELECT COUNT(*) FROM inbox_messages WHERE profile_id = ? AND direction = 'in' AND screen_status IN ('suspicious', 'blocked')) AS hd,
+        (SELECT COUNT(*) FROM agent_tasks WHERE profile_id = ? AND agent_id = 'inbox' AND status = 'awaiting_approval') AS ap,
+        (SELECT COUNT(*) FROM agent_tasks WHERE profile_id = ? AND agent_id = 'inbox' AND task_type IN ('inbox_stale_nudge', 'inbox_needs_reply_reminder') AND is_read = 0) AS ov,
+        (SELECT COUNT(*) FROM inbox_rule_executions WHERE profile_id = ? AND is_dry_run = 0 AND matched = 1 AND created_at >= ?) AS r24`,
+      [profileId, profileId, profileId, profileId, profileId, profileId, profileId, dayAgo]
     );
-    const c = countRows[0] ?? { nr: 0, aw: 0, dr: 0, hd: 0 };
+    const c = countRows[0] ?? { nr: 0, aw: 0, dr: 0, hd: 0, ap: 0, ov: 0, r24: 0 };
     await setConfigVal(profileId, 'inbox.last_digest_date', todayStr);
-    if (Number(c.nr) + Number(c.aw) + Number(c.dr) + Number(c.hd) > 0) {
+    if (Number(c.nr) + Number(c.aw) + Number(c.dr) + Number(c.hd) + Number(c.ap) + Number(c.ov) > 0) {
       await execute(
         `INSERT OR IGNORE INTO agent_tasks
          (id, agent_id, profile_id, title, output, status, task_type, idempotency_key, is_read, completed_at, created_at, updated_at)
@@ -199,7 +205,7 @@ export async function runOffDeviceInboxTick(explicitProfileId?: string): Promise
           generateId('task'),
           profileId,
           `Daily Inbox Digest (${todayStr})`,
-          `Daily Inbox Digest (${todayStr}): ${c.nr} needing reply, ${c.dr} AI draft(s), ${c.hd} held, ${c.aw} waiting on reply.`,
+          `Daily Inbox Digest (${todayStr}): ${c.nr} To Reply, ${c.aw} Awaiting Reply, ${c.ov} Overdue Aging, ${c.dr} AI Draft(s), ${c.ap} Approval(s), ${c.hd} Held Message(s) · ${c.r24} rule execution(s) in last 24h.`,
           `inbox_digest:${profileId}:${todayStr}`,
           now,
           now,

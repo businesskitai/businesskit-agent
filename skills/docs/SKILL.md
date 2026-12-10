@@ -26,36 +26,51 @@ Use this skill when the user asks to write, edit, organize, or publish technical
 
 ## 2. Tool Workflows
 
-### A. List Existing Collections and Articles
+### A. List Collections and Articles (with `order_index` & Pagination)
+```json
+call_tool("collection_list", {
+  "content_type": "docs",
+  "limit": 200
+})
+```
+Or list entries with `content_list`:
 ```json
 call_tool("content_list", {
-  "category_id": "cat_32"
+  "content_type": "docs",
+  "collection": "col_pg_start",
+  "limit": 100,
+  "offset": 0
 })
 ```
 
-### B. Create or Publish Documentation
+### B. Create or Publish Documentation (with `order_index`)
 ```json
 call_tool("blog_post_create", {
-  "category_id": "cat_32",
   "content_type": "docs",
-  "collection_id": "col_pg_start",
+  "collection": "col_pg_start",
+  "collection_order": 1,
+  "order_index": 1,
   "title": "What Are Pages",
   "slug": "what-are-pages",
   "excerpt": "Visual website builder overview for BusinessKit.",
   "seo_title": "Pages: Visual Site Architecture and Canvas Editor",
   "body_html": "<h2>Overview</h2><p>Pages allows you to design storefronts...</p>",
-  "published": 1
+  "published": true
 })
 ```
 
-### C. Update Existing Documentation
+### C. Update, Reorder, or Soft-Archive Documentation
 ```json
 call_tool("content_update", {
-  "id": "post_what_are_pages",
-  "content": "<h2>Overview</h2><p>Updated visual builder guide...</p>",
-  "published": 1
+  "content_id_or_slug": "what-are-pages",
+  "body_html": "<h2>Overview</h2><p>Updated visual builder guide...</p>",
+  "order_index": 1,
+  "published": true
 })
 ```
+- Use `collection_create` / `collection_update` / `collection_reorder` to manage root and child `order_index` (`sort_order`).
+- Use `content_reorder` to update article `order_index` or move items between collections.
+- `content_delete` and `collection_delete` always soft-archive (`archived = 1`, never hard-delete).
 
 ---
 

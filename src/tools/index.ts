@@ -9,6 +9,8 @@ import { domainTools } from './domains.js';
 import { inboxTools } from './inbox.js';
 import { socialTools } from './social.js';
 import { automationTools } from './automations.js';
+import { artifactTools } from './artifacts.js';
+import { agentTools } from './agents.js';
 import { systemTools } from './system.js';
 import { getActiveProfileId, isDbConfigured, isDbReadOnly } from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
@@ -24,6 +26,8 @@ export const allTools: ToolDefinition[] = [
   ...inboxTools,
   ...socialTools,
   ...automationTools,
+  ...artifactTools,
+  ...agentTools,
   ...systemTools,
 ];
 
@@ -58,6 +62,12 @@ const WRITE_TOOLS = new Set([
   'crm_create_template',
   'blog_post_create',
   'content_update',
+  'content_delete',
+  'content_reorder',
+  'collection_create',
+  'collection_update',
+  'collection_reorder',
+  'collection_delete',
   'page_create',
   'page_update',
   'page_publish',
@@ -94,7 +104,18 @@ const WRITE_TOOLS = new Set([
   'automation_create',
   'automation_update',
   'automation_run_now',
+  'artifact_create',
+  'artifact_edit',
+  'artifact_publish',
+  'artifact_unpublish',
+  'artifact_render',
+  'agent_bot_create',
+  'agent_bot_update',
+  'agent_command_create',
+  'agent_command_update',
   'profile_switch',
+  'system_repair_db',
+  'system_deploy_site',
 ]);
 
 export function getToolDefinition(name: string): ToolDefinition | undefined {

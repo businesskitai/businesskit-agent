@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 103,
+  "count": 128,
   "cli_only_tools": [
     "profile_list",
     "profile_switch"
@@ -1415,7 +1415,7 @@
     {
       "name": "blog_post_create",
       "domain": "content",
-      "description": "Create or publish a rich HTML blog post, newsletter, docs article, guide, or custom CMS entry. Clean semantic HTML body in body_html.",
+      "description": "Create or publish a rich HTML blog post, newsletter, docs article, guide, or custom CMS entry. NEVER pass Markdown or <h1> in body_html.",
       "risk": "write",
       "surfaces": [
         "app",
@@ -1428,6 +1428,10 @@
           "title": {
             "type": "string",
             "description": "Title of the blog post, newsletter, doc, or guide"
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "Optional subtitle or tagline."
           },
           "body_html": {
             "type": "string",
@@ -1444,6 +1448,18 @@
           "collection": {
             "type": "string",
             "description": "Collection name, slug, or ID for Docs/Guides."
+          },
+          "collection_parent": {
+            "type": "string",
+            "description": "Optional parent collection name, slug, or ID when auto-creating a child collection."
+          },
+          "collection_order": {
+            "type": "integer",
+            "description": "Optional order_index/sort_order for the resolved or newly created collection."
+          },
+          "parent_collection_order": {
+            "type": "integer",
+            "description": "Optional order_index/sort_order for the parent collection."
           },
           "slug": {
             "type": "string",
@@ -1487,6 +1503,12 @@
               }
             }
           },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "seo_title": {
             "type": "string",
             "description": "Optional SEO meta title."
@@ -1498,6 +1520,14 @@
           "seo_keywords": {
             "type": "string",
             "description": "Optional SEO keywords."
+          },
+          "date": {
+            "type": "string",
+            "description": "Optional display/publication date."
+          },
+          "order_index": {
+            "type": "integer",
+            "description": "Optional sort order position."
           },
           "status": {
             "type": "string",
@@ -1530,7 +1560,7 @@
     {
       "name": "content_list",
       "domain": "content",
-      "description": "List existing blog posts, newsletters, docs, guides, and custom hub entries for the active profile.",
+      "description": "List existing blog posts, newsletters, docs, guides, custom hub entries (with title, slug, description, order_index, and pagination) plus collections for the profile.",
       "risk": "read",
       "surfaces": [
         "app",
@@ -1548,14 +1578,30 @@
             "type": "string",
             "description": "Optional target CMS UUID filter."
           },
+          "collection": {
+            "type": "string",
+            "description": "Optional collection ID, slug, or title filter."
+          },
+          "search": {
+            "type": "string",
+            "description": "Optional substring filter matching title, slug, excerpt, or seo_description."
+          },
           "published_only": {
             "type": "boolean",
             "description": "If true, return only published entries.",
             "default": false
           },
+          "include_archived": {
+            "type": "boolean",
+            "default": false
+          },
           "limit": {
             "type": "integer",
-            "description": "Maximum rows to return (default 30, max 100)."
+            "description": "Maximum rows to return (default 50, max 500)."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Pagination offset (default 0)."
           }
         }
       }
@@ -1584,6 +1630,10 @@
           "cms_id": {
             "type": "string",
             "description": "Optional target CMS UUID filter."
+          },
+          "include_archived": {
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [
@@ -1594,7 +1644,7 @@
     {
       "name": "content_update",
       "domain": "content",
-      "description": "Update an existing blog post, newsletter, doc, guide, or custom hub entry (HTML body, title, slug, collection, publish status, CTA, SEO).",
+      "description": "Update an existing blog post, newsletter, doc, guide, or custom hub entry (HTML body, title, subtitle, slug, collection, order_index, publish/archive status, CTA, SEO, FAQs, or additional_details).",
       "risk": "write",
       "surfaces": [
         "app",
@@ -1608,7 +1658,22 @@
             "type": "string",
             "description": "Target content ID or URL slug."
           },
+          "content_type": {
+            "type": "string"
+          },
+          "cms_id": {
+            "type": "string"
+          },
+          "move_to_content_type": {
+            "type": "string"
+          },
+          "move_to_cms_id": {
+            "type": "string"
+          },
           "title": {
+            "type": "string"
+          },
+          "subtitle": {
             "type": "string"
           },
           "slug": {
@@ -1620,6 +1685,15 @@
           "collection": {
             "type": "string"
           },
+          "collection_parent": {
+            "type": "string"
+          },
+          "collection_order": {
+            "type": "integer"
+          },
+          "parent_collection_order": {
+            "type": "integer"
+          },
           "excerpt": {
             "type": "string"
           },
@@ -1629,11 +1703,26 @@
           "hero_image_url": {
             "type": "string"
           },
+          "media_id": {
+            "type": "string"
+          },
           "cta_button_text": {
             "type": "string"
           },
           "cta_button_url": {
             "type": "string"
+          },
+          "additional_details": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "seo_title": {
             "type": "string"
@@ -1643,6 +1732,12 @@
           },
           "seo_keywords": {
             "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "order_index": {
+            "type": "integer"
           },
           "status": {
             "type": "string",
@@ -1660,10 +1755,282 @@
           },
           "hide_author": {
             "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
           }
         },
         "required": [
           "content_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "content_delete",
+      "domain": "content",
+      "description": "Soft-archive one or more content entries (sets archived = 1 and published = 0, never hard-deletes) by ID or slug.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_id_or_slug": {
+            "type": "string"
+          },
+          "content_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "content_type": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "content_reorder",
+      "domain": "content",
+      "description": "Bulk-reorder content entries (update order_index and optionally move between collections).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "content_id_or_slug": {
+                  "type": "string"
+                },
+                "order_index": {
+                  "type": "integer"
+                },
+                "collection": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content_id_or_slug",
+                "order_index"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      }
+    },
+    {
+      "name": "collection_list",
+      "domain": "content",
+      "description": "List all content collections and subcollections (with parent_id, order_index, sort_order, and item_count).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "include_archived": {
+            "type": "boolean",
+            "default": false
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "collection_create",
+      "domain": "content",
+      "description": "Create a new CMS collection or subcollection with explicit order_index and sort_order.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "order_index": {
+            "type": "integer",
+            "default": 0
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "collection_update",
+      "domain": "content",
+      "description": "Update a collection's title, slug, parent_id, description, icon, order_index/sort_order, or archive status.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "collection_id_or_slug": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "order_index": {
+            "type": "integer"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "collection_id_or_slug"
+        ]
+      }
+    },
+    {
+      "name": "collection_reorder",
+      "domain": "content",
+      "description": "Bulk-reorder collections and subcollections (updates order_index, sort_order, and optional parent_id).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string"
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "collection_id_or_slug": {
+                  "type": "string"
+                },
+                "order_index": {
+                  "type": "integer"
+                },
+                "parent_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "collection_id_or_slug",
+                "order_index"
+              ]
+            }
+          }
+        },
+        "required": [
+          "orders"
+        ]
+      }
+    },
+    {
+      "name": "collection_delete",
+      "domain": "content",
+      "description": "Soft-archive a collection (sets archived = 1 and is_active = 0, never hard-deletes), optionally reassigning its content items and child collections.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "collection_id_or_slug": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "reassign_to": {
+            "type": "string"
+          },
+          "force": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "collection_id_or_slug"
         ]
       }
     },
@@ -2336,7 +2703,7 @@
     {
       "name": "inbox_tool_save_attachments",
       "domain": "inbox",
-      "description": "Inspect and record attachment metadata on a message (verifying storage='r2' or 'provider' without violating schema checks).",
+      "description": "Inspect and record attachment metadata on a message (R2 attachments stay private with storage='r2' and null public url).",
       "risk": "write",
       "surfaces": [
         "app",
@@ -3830,6 +4197,745 @@
       }
     },
     {
+      "name": "artifact_list",
+      "domain": "artifacts",
+      "description": "List created artifacts (slides, report, video, carousel), optionally filtered by type, domain, cms_id, or publish status.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "slides",
+              "report",
+              "video",
+              "carousel",
+              "all"
+            ],
+            "description": "Optional type filter"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Optional business domain filter (e.g. 'social', 'shop', 'crm', 'inbox', 'content')"
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional linked CMS item / post / page / campaign ID"
+          },
+          "is_published": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Optional publish status filter (1 = published, 0 = draft)"
+          },
+          "include_archived": {
+            "type": "boolean",
+            "description": "Set true to include soft-archived artifacts (default false)"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of rows (default 50)"
+          }
+        }
+      }
+    },
+    {
+      "name": "artifact_get",
+      "domain": "artifacts",
+      "description": "Fetch an artifact by id or slug, including its current revision (`rev`), metadata, and HTML source.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Artifact ID or slug"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "artifact_create",
+      "domain": "artifacts",
+      "description": "Create a new self-contained HTML artifact (report, slides deck, carousel, or HyperFrames video). Sets source='agent'.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Human-readable title of the artifact"
+          },
+          "description": {
+            "type": "string",
+            "description": "Short summary or subtitle shown in list/share cards"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "slides",
+              "report",
+              "video",
+              "carousel"
+            ],
+            "description": "Artifact type"
+          },
+          "html": {
+            "type": "string",
+            "description": "Self-contained HTML5 document (<= 2 MB, no base64 media, no GSAP, no external script src)"
+          },
+          "css": {
+            "type": "string",
+            "description": "Optional additional CSS merged on compose"
+          },
+          "js": {
+            "type": "string",
+            "description": "Optional additional JS merged on compose"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Optional app domain tag (e.g. 'social', 'shop', 'crm', 'inbox', 'content')"
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional linked CMS entity ID"
+          },
+          "cms_slug": {
+            "type": "string",
+            "description": "Optional linked CMS entity slug"
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Optional JSON metadata (aspectRatio, platform, theme, caption, signature)"
+          },
+          "source_id": {
+            "type": "string",
+            "description": "Optional originating record ID"
+          },
+          "source_type": {
+            "type": "string",
+            "description": "Optional originating record type (e.g. 'content', 'social_post', 'campaign')"
+          },
+          "agent_id": {
+            "type": "string",
+            "description": "Optional creating agent/bot ID"
+          },
+          "user_id": {
+            "type": "string",
+            "description": "Optional owner user/staff ID (defaults to 'owner')"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Optional last-editor user/staff/agent ID"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional URL slug for sharing"
+          },
+          "collection": {
+            "type": "string",
+            "description": "Optional collection label (default: 'Artifacts')"
+          },
+          "session_id": {
+            "type": "string",
+            "description": "Optional chat session ID that created it"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "html"
+        ]
+      }
+    },
+    {
+      "name": "artifact_edit",
+      "domain": "artifacts",
+      "description": "Apply all-or-nothing exact search/replace edits to an artifact HTML document with optimistic concurrency `base_rev`. Copies prior HTML to `prev_html` for one-step undo.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Artifact ID"
+          },
+          "base_rev": {
+            "type": "integer",
+            "description": "Expected current revision (`rev`) from artifact_get"
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional updated title"
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional updated summary"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Optional updated domain tag"
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional updated linked CMS ID"
+          },
+          "cms_slug": {
+            "type": "string",
+            "description": "Optional updated linked CMS slug"
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Optional updated JSON metadata"
+          },
+          "updated_by": {
+            "type": "string",
+            "description": "Optional editor user/staff/agent ID"
+          },
+          "edits": {
+            "type": "array",
+            "description": "Ordered list of exact search/replace pairs; each old_str must match exactly once.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "old_str": {
+                  "type": "string"
+                },
+                "new_str": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "old_str",
+                "new_str"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "base_rev",
+          "edits"
+        ]
+      }
+    },
+    {
+      "name": "artifact_publish",
+      "domain": "artifacts",
+      "description": "Queue an approval-gated request to publish an artifact at /a/{slug} (creates an awaiting_approval item in agent_tasks).",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Artifact ID"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional public URL slug"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Summary of what is being shared publicly"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "artifact_unpublish",
+      "domain": "artifacts",
+      "description": "Unpublish an artifact (sets is_published = 0).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Artifact ID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "artifact_render",
+      "domain": "artifacts",
+      "description": "Render a 'video' artifact to MP4 using HyperFrames CLI (desktop only) and upload to R2.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Video artifact ID"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "artifact_list_media",
+      "domain": "artifacts",
+      "description": "List uploaded R2/CDN image, video, and audio assets from the Media Library so artifacts can embed hosted HTTPS URLs (never base64).",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file_type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "all"
+            ],
+            "description": "Optional media type filter (default 'all')"
+          },
+          "search": {
+            "type": "string",
+            "description": "Optional filename/name/alt_text search filter"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum items to return (1-100, default 30)"
+          }
+        }
+      }
+    },
+    {
+      "name": "agent_bot_list",
+      "domain": "agents",
+      "description": "List custom AI bots (@slug) configured for this workspace with their role, domain, model, allowed_tools, active state, run count, and token cost.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "include_paused": {
+            "type": "boolean",
+            "description": "Include inactive/paused bots (default true)"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Optional domain filter (e.g. 'shop', 'crm', 'inbox', 'all')"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum bots to return (1-100, default 50)"
+          }
+        }
+      }
+    },
+    {
+      "name": "agent_bot_create",
+      "domain": "agents",
+      "description": "Create a custom AI bot (@slug) for the user with a role, domain, system prompt, model/provider, and optional scoped allowed_tools.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Display name for the bot (e.g. 'Support Responder')"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional @handle slug (auto-generated from name if omitted)"
+          },
+          "role": {
+            "type": "string",
+            "description": "Short role subtitle"
+          },
+          "description": {
+            "type": "string",
+            "description": "Human-readable summary of what this bot does"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Primary BusinessKit domain ('shop', 'crm', 'content', 'pages', 'inbox', 'social', 'agents', 'automation', 'artifacts', or 'all')"
+          },
+          "provider": {
+            "type": "string",
+            "description": "LLM provider id (default 'openrouter')"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model id (default 'gpt-4o')"
+          },
+          "system_prompt": {
+            "type": "string",
+            "description": "System instructions guiding the bot's behavior"
+          },
+          "user_prompt": {
+            "type": "string",
+            "description": "Default prompt used when run as a scheduled routine"
+          },
+          "allowed_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Exact tool names the bot may call (call system_get_capabilities first to check valid names)"
+          },
+          "approval_mode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "auto",
+              "always_ask"
+            ],
+            "description": "Approval policy for send-class tools (default 'ask')"
+          },
+          "memory": {
+            "type": "string",
+            "description": "Optional initial persistent markdown memory (max 4,000 chars)"
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "cron"
+            ],
+            "description": "manual (interactive chat bot, default) or cron (scheduled routine kept unpublished for review)"
+          },
+          "schedule_cron": {
+            "type": "string",
+            "description": "5-field cron expression when trigger_type is 'cron'"
+          },
+          "schedule_tz": {
+            "type": "string",
+            "description": "IANA timezone (default 'UTC')"
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "Active state (default true for manual bots, false for cron routines)"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    {
+      "name": "agent_bot_update",
+      "domain": "agents",
+      "description": "Update an existing custom AI bot by id or @slug (prompt, allowed_tools, model/provider, approval_mode, active state, memory, or schedule).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Bot id or @slug"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "system_prompt": {
+            "type": "string"
+          },
+          "user_prompt": {
+            "type": "string"
+          },
+          "allowed_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approval_mode": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "auto",
+              "always_ask"
+            ]
+          },
+          "memory": {
+            "type": "string"
+          },
+          "clear_memory": {
+            "type": "boolean"
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "cron"
+            ]
+          },
+          "schedule_cron": {
+            "type": "string"
+          },
+          "schedule_tz": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "agent_command_list",
+      "domain": "agents",
+      "description": "List built-in and custom user /slash commands with their domain tags, prompt templates, and required tools.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Optional domain filter (e.g. 'agents', 'crm', 'shop', 'content', 'all')"
+          },
+          "custom_only": {
+            "type": "boolean",
+            "description": "If true, return only user-created custom commands (default false)"
+          }
+        }
+      }
+    },
+    {
+      "name": "agent_command_create",
+      "domain": "agents",
+      "description": "Create a custom /slash command for the user with a prompt template, domain tags, and scoped required_tools.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Human-readable command name (e.g. 'Weekly Sales Digest')"
+          },
+          "slash": {
+            "type": "string",
+            "description": "Slash trigger starting with '/' and no spaces (e.g. '/weekly-digest')"
+          },
+          "description": {
+            "type": "string",
+            "description": "What this slash command does"
+          },
+          "prompt_template": {
+            "type": "string",
+            "description": "Prompt text or instructions pre-filled/executed when the command runs"
+          },
+          "domain_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Domain tags such as ['crm'], ['shop'], ['agents'], or ['all']"
+          },
+          "required_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Explicit tool names to bind (auto-resolved from domain_tags if omitted)"
+          },
+          "cms_id": {
+            "type": "string",
+            "description": "Optional CMS hub ID for 'content' domain commands"
+          },
+          "cms_slug": {
+            "type": "string",
+            "description": "Optional CMS hub slug for 'content' domain commands"
+          }
+        },
+        "required": [
+          "name",
+          "slash"
+        ]
+      }
+    },
+    {
+      "name": "agent_command_update",
+      "domain": "agents",
+      "description": "Update a user-created custom /slash command by id or /slash trigger (built-in commands cannot be edited).",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Custom command id or /slash trigger"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slash": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "prompt_template": {
+            "type": "string"
+          },
+          "domain_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cms_id": {
+            "type": "string"
+          },
+          "cms_slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "agent_analytics_get",
+      "domain": "agents",
+      "description": "Read AI agent spend, token usage (prompt/completion/reasoning), session & tool call stats, period series (7d/30d/12m/lifetime), model/provider/tool breakdowns, per-bot costs, and recent sessions.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "7d",
+              "30d",
+              "12m",
+              "lifetime",
+              "all"
+            ],
+            "description": "Time-series bucket window to return (default '30d')"
+          },
+          "include_breakdowns": {
+            "type": "boolean",
+            "description": "Include model, provider, tool, and staff cost/token breakdowns (default true)"
+          },
+          "refresh": {
+            "type": "boolean",
+            "description": "Re-aggregate fresh analytics from chat sessions and automation runs before returning (default false)"
+          }
+        }
+      }
+    },
+    {
       "name": "system_get_capabilities",
       "domain": "system",
       "description": "Discover all available BusinessKit platform capabilities, domains, tool counts, and features. Call when the user asks what abilities, tools, or domains exist.",
@@ -3884,24 +4990,94 @@
       }
     },
     {
-      "name": "bot_memory_update",
+      "name": "system_get_db_status",
       "domain": "system",
-      "description": "Replace this bot's persistent markdown memory (max 4,000 chars). Only available to in-app bots (is_bot=1) for stable preferences, decisions, and recurring context.",
-      "risk": "write",
+      "description": "Inspect active profile UserDB schema health: installed apps in profile_apps, missing tables, missing columns per table, and missing indexes/triggers/views. Call before repairing DB or when troubleshooting missing tables/columns.",
+      "risk": "read",
       "surfaces": [
-        "app"
+        "app",
+        "repo",
+        "worker"
       ],
       "input_schema": {
         "type": "object",
         "properties": {
-          "memory": {
-            "type": "string",
-            "description": "Updated markdown memory text (max 4,000 characters)"
+          "include_all": {
+            "type": "boolean",
+            "description": "Set true to return full tables/indexes/triggers/views arrays instead of just missing items & counts. Defaults to false."
           }
-        },
-        "required": [
-          "memory"
-        ]
+        }
+      }
+    },
+    {
+      "name": "system_repair_db",
+      "domain": "system",
+      "description": "Install an app module schema (e.g. 'shop', 'tax', 'accounts', 'inbox', 'social') or repair core + all installed apps' missing tables and run additive column migrations.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "description": "Optional app slug to install or repair (e.g. 'shop', 'tax', 'accounts', 'inbox', 'social', 'domains', 'store', 'links')."
+          },
+          "repair_all": {
+            "type": "boolean",
+            "description": "Provision core schema and all installed apps from profile_apps (defaults to true when app_id is omitted)."
+          },
+          "run_migrations": {
+            "type": "boolean",
+            "description": "Run pending additive column migrations across UserDB tables (defaults to true)."
+          }
+        }
+      }
+    },
+    {
+      "name": "system_get_deploy_status",
+      "domain": "system",
+      "description": "Check Cloudflare connection status, current deployment URL, deployed version, latest release version, and whether deployment or update is available.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "system_deploy_site",
+      "domain": "system",
+      "description": "Deploy or redeploy the active profile's website & unified Worker to Cloudflare using the saved Cloudflare connection. Always call system_get_deploy_status first to verify Cloudflare is connected.",
+      "risk": "send",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "deploy_mode": {
+            "type": "string",
+            "enum": [
+              "isolated",
+              "shared_worker"
+            ],
+            "description": "Optional deploy mode ('isolated' for dedicated worker, 'shared_worker' when attaching to deployment_id)."
+          },
+          "deployment_id": {
+            "type": "string",
+            "description": "Optional parent deployment ID when attaching to an existing shared worker."
+          }
+        }
       }
     }
   ]

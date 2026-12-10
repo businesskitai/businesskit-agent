@@ -16,6 +16,8 @@ Audit and optimize SEO titles, meta descriptions, search keywords, image alt tag
 - `content_get(id: string)`: Inspects full HTML and meta fields for a specific article.
 - `content_update(id: string, seo_title?: string, seo_description?: string, seo_keywords?: string)`: Applies optimized SEO tags.
 
+For full SEO & AEO metadata targets, answer-first structure, and TipTap FAQ rules, consult [`skills/cms/references/seo-aeo.md`](../skills/cms/references/seo-aeo.md).
+
 ## Accepted Arguments
 - `/seo-audit` — Audits recent articles across all hubs.
 - `/seo-audit docs` or `/seo-audit blog` — Audits a specific hub.

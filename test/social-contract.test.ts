@@ -25,11 +25,27 @@ function extractRustSchemaStatements(rsRelPath: string, constName: string): stri
   const start = mDecl.index;
   const end = src.indexOf('];', start);
   const block = src.slice(start, end);
+
+  const namedConsts = new Map<string, string>();
+  const rawConstRe = /(?:pub\s+)?const\s+([A-Z0-9_]+)\s*:\s*&str\s*=\s*r#"([\s\S]*?)"#;/g;
+  let mc: RegExpExecArray | null;
+  while ((mc = rawConstRe.exec(src)) !== null) {
+    namedConsts.set(mc[1], mc[2]);
+  }
+  const strConstRe = /(?:pub\s+)?const\s+([A-Z0-9_]+)\s*:\s*&str\s*=\s*"([^"]*)";/g;
+  while ((mc = strConstRe.exec(src)) !== null) {
+    namedConsts.set(mc[1], mc[2]);
+  }
+
   const stmts: string[] = [];
-  const re = /r#"([\s\S]*?)"#/g;
+  const tokenRe = /r#"([\s\S]*?)"#|\b([A-Z][A-Z0-9_]{2,})\b/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(block)) !== null) {
-    stmts.push(m[1]);
+  while ((m = tokenRe.exec(block)) !== null) {
+    if (m[1]) {
+      stmts.push(m[1]);
+    } else if (m[2] && namedConsts.has(m[2])) {
+      stmts.push(namedConsts.get(m[2])!);
+    }
   }
   assert.ok(stmts.length > 0, `Parsed 0 statements from ${constName}`);
   return stmts;
