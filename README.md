@@ -115,7 +115,7 @@ Capabilities and workflows are organized in modular reference files:
   - [`skills/artifacts/SKILL.md`](./skills/artifacts/SKILL.md) — Self-contained HTML reports, 1920x1080 slide decks, social carousels, and HyperFrames videos.
   - [`skills/crm/SKILL.md`](./skills/crm/SKILL.md) — Contact cards, lead tracking, and tags.
   - [`skills/inbox/SKILL.md`](./skills/inbox/SKILL.md) — Thread triage, 2FA OTP code extraction, and reply drafting.
-  - [`skills/domains/SKILL.md`](./skills/domains/SKILL.md) — Expiry horizons and renewal reminders.
+  - [`agents/domains.md`](./agents/domains.md) — Expiry horizons and renewal reminders.
 - **Domain Agents**: [`agents/`](./agents/) — One specialist agent reference per domain (`agents/<domain>.md`) listing all related `/slash` commands while relying on [`skills/`](./skills/) and [`src/tools/`](./src/tools/).
 - **Universal Slash Commands**: [`commands/`](./commands/) — Ready-to-run command prompts (`/create-new-bill`, `/write-docs`, `/create-page`, `/db-status`, `/deploy`, etc.).
 - **MCP Server Source**: [`src/server.ts`](./src/server.ts) and [`src/tools/`](./src/tools/) — Typed tool implementations and schemas.
