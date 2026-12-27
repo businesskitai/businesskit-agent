@@ -216,11 +216,15 @@ test('MCP configs and templates lock profile via PROFILE_ID or --profile', () =>
     '.cursor/mcp.json',
     '.gemini/mcp_config.json',
   ]) {
+    if (!fs.existsSync(cfgPath)) continue; // local IDE configs are gitignored in fresh clones
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     assert.equal(cfg.mcpServers.businesskit.env.PROFILE_ID, '${PROFILE_ID}', `${cfgPath} must include PROFILE_ID`);
   }
-  const vscodeCfg = JSON.parse(fs.readFileSync('.vscode/mcp.json', 'utf8'));
-  assert.equal(vscodeCfg.servers.businesskit.env.PROFILE_ID, '${PROFILE_ID}', '.vscode/mcp.json must include PROFILE_ID');
+  const hasVscode = fs.existsSync('.vscode/mcp.json');
+  const vscodeCfg = hasVscode ? JSON.parse(fs.readFileSync('.vscode/mcp.json', 'utf8')) : null;
+  if (vscodeCfg) {
+    assert.equal(vscodeCfg.servers.businesskit.env.PROFILE_ID, '${PROFILE_ID}', '.vscode/mcp.json must include PROFILE_ID');
+  }
 
   for (const tpl of [
     'templates/antigravity.json',
@@ -233,20 +237,23 @@ test('MCP configs and templates lock profile via PROFILE_ID or --profile', () =>
   const vscodeTpl = JSON.parse(fs.readFileSync('templates/vscode.mcp.json', 'utf8'));
   assert.ok(vscodeTpl.servers.businesskit.args.includes('--profile'), 'templates/vscode.mcp.json must include --profile');
 
-  // Gitignored local MCP configs must not hold real tokens or secrets
+  // Gitignored local MCP configs must not hold real tokens or secrets when present
   for (const cfgPath of [
     '.mcp.json',
     '.cursor/mcp.json',
     '.gemini/mcp_config.json',
   ]) {
+    if (!fs.existsSync(cfgPath)) continue;
     const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     const env = cfg.mcpServers.businesskit.env || {};
     assert.equal(env.TURSO_DATABASE_URL, '${TURSO_DATABASE_URL}', `${cfgPath} must not contain a real DB URL`);
     assert.equal(env.TURSO_AUTH_TOKEN, '${TURSO_AUTH_TOKEN}', `${cfgPath} must not contain a real auth token`);
   }
-  const vEnv = vscodeCfg.servers.businesskit.env || {};
-  assert.equal(vEnv.TURSO_DATABASE_URL, '${TURSO_DATABASE_URL}', '.vscode/mcp.json must not contain a real DB URL');
-  assert.equal(vEnv.TURSO_AUTH_TOKEN, '${TURSO_AUTH_TOKEN}', '.vscode/mcp.json must not contain a real auth token');
+  if (vscodeCfg) {
+    const vEnv = vscodeCfg.servers.businesskit.env || {};
+    assert.equal(vEnv.TURSO_DATABASE_URL, '${TURSO_DATABASE_URL}', '.vscode/mcp.json must not contain a real DB URL');
+    assert.equal(vEnv.TURSO_AUTH_TOKEN, '${TURSO_AUTH_TOKEN}', '.vscode/mcp.json must not contain a real auth token');
+  }
 });
 
 test('empty or unexpanded placeholders fail closed everywhere and unknown profile IDs are blocked before writes', async () => {
