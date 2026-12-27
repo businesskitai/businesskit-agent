@@ -24,6 +24,8 @@ The setup wizard automatically locates the installed app binary, connects to you
 
 ### Mode 2: Standalone / Cloud / Headless (No Desktop App)
 > **Recommended for desktop users:** Use **Mode 1 (`npx @businesskit/agent setup`)** whenever the BusinessKit desktop app is installed. Mode 1 uses your local encrypted desktop credentials (no plaintext `TURSO_AUTH_TOKEN` in `.env` or IDE MCP JSON files) and supports desktop-native operations like building/deploying your site to Cloudflare (`system_deploy_site`). Reserve Mode 2 for headless servers, Docker, CI, cloud MCP hosts, or read-only token setups (`TURSO_READ_ONLY_TOKEN`).
+>
+> **Security warning (Mode 2 write token):** A coding agent with shell access that can read `TURSO_AUTH_TOKEN` from `.env` or an IDE MCP config can call Turso directly and **bypass every approval gate, `WRITE_TOOLS` check, and `PROFILE_ID` lock**. Only use a Mode 2 write token inside a sandbox where the agent cannot read `.env` or reach Turso directly; otherwise use Mode 1 (no token on disk) or `TURSO_READ_ONLY_TOKEN`.
 
 Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine without the desktop app):
 

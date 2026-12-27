@@ -29,6 +29,7 @@ You are operating a business through **BusinessKit**. You interact with the busi
    - **Multi-Client Work**: To work on multiple clients, use separate clones (each with its own credentials and `PROFILE_ID`) or run the BusinessKit desktop app (which maintains per-client workspaces and its own built-in MCP server).
    - **Database Isolation**: Each client has a separate, dedicated Turso database. Data, ledger rows, and content never cross-contaminate.
    - **Human-Only Approvals**: Approval-gated actions always queue `agent_tasks` (`status = 'awaiting_approval'`) and may only be approved by a human action in the app—never via a tool argument.
+   - **Shell Access & Write-Token Risk**: A coding agent with shell access that can read a plaintext Turso write token (`TURSO_AUTH_TOKEN`) from `.env` or IDE config can call Turso directly and **bypass every MCP approval gate, `WRITE_TOOLS` check, and `PROFILE_ID` lock**. Prefer desktop Mode 1 (`--mcp --profile <id>`, no token on disk) or `TURSO_READ_ONLY_TOKEN` when writes are not required.
 
 6. **Cross-Hub Collections & Navigation**:
    - When creating a collection row in `collections`, **always** set `category_id` (`cat_32` for Docs sidebar, `cat_36` for Guides hub).
