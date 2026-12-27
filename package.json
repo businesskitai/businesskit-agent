@@ -39,7 +39,7 @@
     "build": "esbuild src/server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server.js",
     "start": "node dist/server.js",
     "dev": "tsx src/server.ts",
-    "test": "tsx --test test/inbox-contract.test.ts test/social-contract.test.ts test/artifacts-contract.test.ts test/agents-contract.test.ts test/system-contract.test.ts test/tools-parity.test.ts",
+    "test": "tsx --test test/inbox-contract.test.ts test/social-contract.test.ts test/artifacts-contract.test.ts test/agents-contract.test.ts test/system-contract.test.ts test/tools-parity.test.ts test/cloud-bot-routines.test.ts test/worker-schema-lint.test.ts",
     "tools:json": "tsx scripts/generate-tools-json.ts",
     "setup": "bash ./scripts/setup.sh",
     "setup:ts": "npx tsx scripts/setup.ts",

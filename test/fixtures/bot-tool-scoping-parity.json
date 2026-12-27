@@ -1,0 +1,223 @@
+{
+  "version": 1,
+  "limits": {
+    "max_bot_delegation_depth": 3,
+    "max_bot_delegation_fanout": 5,
+    "max_bot_delegated_turns_per_prompt": 12,
+    "max_delegation_cost_usd": 2.5
+  },
+  "cases": [
+    {
+      "name": "all_domain_empty_allowed_with_delegate",
+      "domain": "all",
+      "allowed_tools": [],
+      "handoff_targets": [],
+      "can_delegate": true,
+      "expected_worker_tools": [
+        "system_get_capabilities",
+        "system_get_db_status",
+        "system_get_deploy_status"
+      ],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup",
+        "bot_send_message"
+      ],
+      "forbidden_tools": [
+        "system_repair_db",
+        "system_deploy_site",
+        "profile_switch",
+        "shop_create_new_bill",
+        "crm_search_contacts",
+        "blog_post_create",
+        "inbox_tool_propose_send",
+        "page_publish"
+      ]
+    },
+    {
+      "name": "system_domain_empty_allowed_only_readonly_system",
+      "domain": "system",
+      "allowed_tools": [],
+      "handoff_targets": [],
+      "can_delegate": false,
+      "expected_worker_tools": [
+        "system_get_capabilities",
+        "system_get_db_status",
+        "system_get_deploy_status"
+      ],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup"
+      ],
+      "forbidden_tools": [
+        "system_repair_db",
+        "system_deploy_site",
+        "profile_switch",
+        "profile_list",
+        "bot_send_message",
+        "crm_search_contacts"
+      ]
+    },
+    {
+      "name": "all_domain_empty_allowed_no_delegate",
+      "domain": "all",
+      "allowed_tools": [],
+      "handoff_targets": [],
+      "can_delegate": false,
+      "expected_worker_tools": [
+        "system_get_capabilities",
+        "system_get_db_status",
+        "system_get_deploy_status"
+      ],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup"
+      ],
+      "forbidden_tools": [
+        "system_repair_db",
+        "system_deploy_site",
+        "profile_switch",
+        "bot_send_message",
+        "shop_create_new_bill",
+        "crm_search_contacts",
+        "blog_post_create"
+      ]
+    },
+    {
+      "name": "content_domain_empty_allowed",
+      "domain": "content",
+      "allowed_tools": [],
+      "handoff_targets": [],
+      "can_delegate": true,
+      "expected_worker_tools": [
+        "blog_post_create",
+        "content_list",
+        "content_get",
+        "content_update",
+        "content_delete",
+        "content_reorder",
+        "collection_list",
+        "collection_create",
+        "collection_update",
+        "collection_reorder",
+        "collection_delete",
+        "system_get_capabilities",
+        "system_get_db_status",
+        "system_get_deploy_status"
+      ],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup",
+        "bot_send_message"
+      ],
+      "forbidden_tools": [
+        "system_repair_db",
+        "system_deploy_site",
+        "profile_switch",
+        "crm_search_contacts",
+        "shop_create_new_bill",
+        "inbox_tool_draft_reply"
+      ]
+    },
+    {
+      "name": "agents_domain_empty_allowed",
+      "domain": "agents",
+      "allowed_tools": [],
+      "handoff_targets": [],
+      "can_delegate": false,
+      "expected_worker_tools": [
+        "agent_command_list",
+        "agent_command_create",
+        "agent_command_update",
+        "agent_analytics_get",
+        "system_get_capabilities",
+        "system_get_db_status",
+        "system_get_deploy_status"
+      ],
+      "expected_internal_tools": [
+        "bot_context_get",
+        "session_history_lookup",
+        "bot_activity_list",
+        "bot_memory_update",
+        "session_summary_update"
+      ],
+      "forbidden_tools": [
+        "system_repair_db",
+        "system_deploy_site",
+        "profile_switch",
+        "bot_send_message",
+        "crm_search_contacts",
+        "shop_create_new_bill"
+      ]
+    },
+    {
+      "name": "explicit_single_tool_blocks_unlisted_delegate",
+      "domain": "all",
+      "allowed_tools": ["blog_post_create"],
+      "handoff_targets": [],
+      "can_delegate": true,
+      "expected_worker_tools": ["blog_post_create"],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup"
+      ],
+      "forbidden_tools": [
+        "bot_send_message",
+        "system_get_capabilities",
+        "system_repair_db",
+        "system_deploy_site",
+        "profile_switch",
+        "crm_search_contacts"
+      ]
+    },
+    {
+      "name": "explicit_system_write_tools_allowed_and_profile_switch_blocked",
+      "domain": "all",
+      "allowed_tools": ["system_repair_db", "system_deploy_site", "profile_switch"],
+      "handoff_targets": [],
+      "can_delegate": false,
+      "expected_worker_tools": ["system_repair_db", "system_deploy_site"],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup"
+      ],
+      "forbidden_tools": [
+        "profile_switch",
+        "system_get_capabilities",
+        "bot_send_message"
+      ]
+    },
+    {
+      "name": "explicit_tool_with_handoff_allows_delegate",
+      "domain": "all",
+      "allowed_tools": ["crm_search_contacts"],
+      "handoff_targets": ["scout"],
+      "can_delegate": true,
+      "expected_worker_tools": ["crm_search_contacts"],
+      "expected_internal_tools": [
+        "bot_memory_update",
+        "session_summary_update",
+        "bot_context_get",
+        "session_history_lookup",
+        "bot_send_message"
+      ],
+      "forbidden_tools": [
+        "blog_post_create",
+        "system_get_capabilities",
+        "profile_switch"
+      ]
+    }
+  ]
+}
