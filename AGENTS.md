@@ -24,15 +24,11 @@ You are operating a business through **BusinessKit**. You interact with the busi
    - Amounts are handled in integer smallest currency units (e.g. cents, paise) where required.
    - Posted journal entries cannot be edited. Errors must be corrected with reversing entries via tools.
 
-5. **Profile Awareness & Multi-Profile Operations**:
-   - **Discover & Verify**: Check the active profile via `profile_list` or `system_get_capabilities`.
-   - **In-Memory Locking**: `profile_switch(profile_id="...")` switches the active Turso database connection and locks it in memory (`profile_locked = true`). You only need to switch once per session or when moving between organizations; subsequent tool calls remain locked to that profile.
-   - **Per-Call `profile_id` Parameter**: All tools accept an optional `profile_id: "<id>"` argument. When supplied, the MCP server connects to and executes against that profile's database directly (using its internal connection pool) without mutating the active session profile!
-   - **Multi-Profile Execution Modes**:
-     - *Per-Call Override (Single MCP Connection)*: Pass `"profile_id": "<target>"` in tool arguments to target different businesses in the same turn without switching.
-     - *Sequential Batching (Single MCP Connection)*: Complete operations for Profile A, call `profile_switch(profile_id="<profile_b>")`, then complete operations for Profile B.
-     - *True Parallel Execution (Multi-Server Setup)*: When working across multiple desktop windows simultaneously, configure separate MCP servers in client config (e.g. `businesskit-org1` and `businesskit-org2`), each passing `--profile <id>`. This allows concurrent calls to multiple databases in the exact same turn with zero collisions.
-   - **Database Isolation**: Each profile connects to a separate, dedicated Turso database. Data, ledger rows, and content never cross-contaminate.
+5. **One Clone Per Client (Strict Isolation)**:
+   - **Single-Client Boundary**: Each `businesskit-agent` clone/repo instance is dedicated to **one client** and configured via that clone's `.env` (`TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `PROFILE_ID`). Never operate one clone across multiple clients or switch between businesses inside a session.
+   - **Multi-Client Work**: To work on multiple clients, use separate clones (each with its own credentials and `PROFILE_ID`) or run the BusinessKit desktop app (which maintains per-client workspaces and its own built-in MCP server).
+   - **Database Isolation**: Each client has a separate, dedicated Turso database. Data, ledger rows, and content never cross-contaminate.
+   - **Human-Only Approvals**: Approval-gated actions always queue `agent_tasks` (`status = 'awaiting_approval'`) and may only be approved by a human action in the app—never via a tool argument.
 
 6. **Cross-Hub Collections & Navigation**:
    - When creating a collection row in `collections`, **always** set `category_id` (`cat_32` for Docs sidebar, `cat_36` for Guides hub).

@@ -327,8 +327,27 @@ test('TS inbox_tool_* contract tests against real Rust INBOX_SCHEMA & AGENTS_SCH
 
     const relWait = await dispatchTool('inbox_tool_release_held', { message_id: 'msg_in_held' });
     assert.equal(relWait.status, 'awaiting_approval');
-    const relOk = await dispatchTool('inbox_tool_release_held', { message_id: 'msg_in_held', approved: true });
-    assert.equal(relOk.screen_status, 'clean');
+    // Self-approval attempt via approved: true must still queue approval and never release the message
+    const relSelfApprove = await dispatchTool('inbox_tool_release_held', { message_id: 'msg_in_held', approved: true });
+    assert.equal(relSelfApprove.status, 'awaiting_approval');
+    const heldCheck = await client.execute({
+      sql: "SELECT screen_status FROM inbox_messages WHERE id = 'msg_in_held'",
+      args: [],
+    });
+    assert.equal(heldCheck.rows[0].screen_status, 'blocked');
+
+    // Self-approval attempt on schedule_send for a general mailbox must still return awaiting_approval
+    const sgSelfApprove = await dispatchTool('inbox_tool_schedule_send', {
+      message_id: dr.message_id,
+      send_after: now + 3600,
+      approved: true,
+    });
+    assert.equal(sgSelfApprove.status, 'awaiting_approval');
+    const drCheck = await client.execute({
+      sql: 'SELECT send_status FROM inbox_messages WHERE id = ?',
+      args: [dr.message_id],
+    });
+    assert.equal(drCheck.rows[0].send_status, 'draft');
 
     await assert.rejects(() =>
       dispatchTool('inbox_tool_create_mailbox', { address: 'help@acme.com', kind: 'hosted' })
@@ -343,6 +362,19 @@ test('TS inbox_tool_* contract tests against real Rust INBOX_SCHEMA & AGENTS_SCH
       agent_access: 'send_auto',
     });
     assert.equal(mkWait.status, 'awaiting_approval');
+    // Self-approval attempt on create_mailbox with send_auto must still return awaiting_approval
+    const mkSelfApprove = await dispatchTool('inbox_tool_create_mailbox', {
+      address: 'bot-bypass@acme.com',
+      kind: 'hosted',
+      agent_access: 'send_auto',
+      approved: true,
+    });
+    assert.equal(mkSelfApprove.status, 'awaiting_approval');
+    const mbCheck = await client.execute({
+      sql: "SELECT id FROM inbox_mailboxes WHERE address = 'bot-bypass@acme.com'",
+      args: [],
+    });
+    assert.equal(mbCheck.rows.length, 0);
     const mkOk = await dispatchTool('inbox_tool_create_mailbox', {
       address: 'support@acme.com',
       kind: 'hosted',

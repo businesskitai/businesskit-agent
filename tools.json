@@ -3145,7 +3145,7 @@
     {
       "name": "inbox_tool_release_held",
       "domain": "inbox",
-      "description": "Request releasing a suspicious/blocked message (approval-gated unless approved=true).",
+      "description": "Request releasing a suspicious/blocked message (always queues human approval in the app).",
       "risk": "write",
       "surfaces": [
         "app",
@@ -3157,9 +3157,6 @@
         "properties": {
           "message_id": {
             "type": "string"
-          },
-          "approved": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -3223,9 +3220,6 @@
             ]
           },
           "setup_cf_routing": {
-            "type": "boolean"
-          },
-          "approved": {
             "type": "boolean"
           }
         },
