@@ -31,6 +31,7 @@ Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine
    ```env
    TURSO_DATABASE_URL=libsql://your-database.turso.io
    TURSO_AUTH_TOKEN=your-turso-auth-token
+   PROFILE_ID=your-profile-id
    ```
 
 2. **Read-Only Mode Option**:
@@ -38,6 +39,7 @@ Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine
    ```env
    TURSO_DATABASE_URL=libsql://your-database.turso.io
    TURSO_READ_ONLY_TOKEN=your-read-only-token
+   PROFILE_ID=your-profile-id
    ```
 
 > **Note**: Tool discovery (`initialize` and `tools/list`) succeeds out-of-the-box even before `.env` is configured, allowing MCP registries (Glama, Smithery) and IDE clients to inspect schemas immediately.
@@ -52,10 +54,11 @@ Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine
   "mcpServers": {
     "businesskit": {
       "command": "npx",
-      "args": ["-y", "@businesskit/agent"],
+      "args": ["-y", "@businesskit/agent", "--profile", "your-profile-id"],
       "env": {
         "TURSO_DATABASE_URL": "libsql://your-database.turso.io",
-        "TURSO_AUTH_TOKEN": "your-turso-auth-token"
+        "TURSO_AUTH_TOKEN": "your-turso-auth-token",
+        "PROFILE_ID": "your-profile-id"
       }
     }
   }
@@ -68,10 +71,11 @@ Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine
   "mcpServers": {
     "businesskit": {
       "command": "npx",
-      "args": ["-y", "@businesskit/agent"],
+      "args": ["-y", "@businesskit/agent", "--profile", "your-profile-id"],
       "env": {
         "TURSO_DATABASE_URL": "libsql://your-database.turso.io",
-        "TURSO_AUTH_TOKEN": "your-turso-auth-token"
+        "TURSO_AUTH_TOKEN": "your-turso-auth-token",
+        "PROFILE_ID": "your-profile-id"
       }
     }
   }
@@ -80,7 +84,7 @@ Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine
 
 #### Claude Code
 ```bash
-claude mcp add businesskit npx -y @businesskit/agent
+claude mcp add businesskit npx -y @businesskit/agent --profile your-profile-id
 ```
 
 #### Antigravity / Gemini CLI (`.gemini/mcp_config.json`)
@@ -89,10 +93,11 @@ claude mcp add businesskit npx -y @businesskit/agent
   "mcpServers": {
     "businesskit": {
       "command": "npx",
-      "args": ["-y", "@businesskit/agent"],
+      "args": ["-y", "@businesskit/agent", "--profile", "your-profile-id"],
       "env": {
         "TURSO_DATABASE_URL": "libsql://your-database.turso.io",
-        "TURSO_AUTH_TOKEN": "your-turso-auth-token"
+        "TURSO_AUTH_TOKEN": "your-turso-auth-token",
+        "PROFILE_ID": "your-profile-id"
       }
     }
   }

@@ -75,7 +75,8 @@ export const systemTools: ToolDefinition[] = [
   {
     name: 'profile_switch',
     domain: 'system',
-    description: 'Switch the active business/organization profile for this MCP session.',
+    description:
+      'Disabled in per-client clones: each businesskit-agent clone is locked to one client. Use a separate clone per client with its own PROFILE_ID in .env.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -83,17 +84,10 @@ export const systemTools: ToolDefinition[] = [
       },
       required: ['profile_id'],
     },
-    handler: async (args: Record<string, any>, _ctx: ToolContext) => {
-      const newProfileId = String(args.profile_id).trim();
-      if (!newProfileId) {
-        throw new Error('profile_id is required');
-      }
-      setActiveProfileId(newProfileId);
-      return {
-        success: true,
-        active_profile: newProfileId,
-        status: 'switched',
-      };
+    handler: async (_args: Record<string, any>, ctx: ToolContext) => {
+      throw new Error(
+        `profile_switch is disabled: this businesskit-agent clone is locked to one client (active: '${ctx.profileId}'). Use a separate clone per client with its own PROFILE_ID in .env.`
+      );
     },
   },
   {

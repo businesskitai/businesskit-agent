@@ -5,7 +5,8 @@
       "args": ["bin/businesskit.js"],
       "env": {
         "TURSO_DATABASE_URL": "${TURSO_DATABASE_URL}",
-        "TURSO_AUTH_TOKEN": "${TURSO_AUTH_TOKEN}"
+        "TURSO_AUTH_TOKEN": "${TURSO_AUTH_TOKEN}",
+        "PROFILE_ID": "${PROFILE_ID}"
       }
     }
   }

@@ -12,7 +12,13 @@ import { automationTools } from './automations.js';
 import { artifactTools } from './artifacts.js';
 import { agentTools } from './agents.js';
 import { systemTools } from './system.js';
-import { getActiveProfileId, isDbConfigured, isDbReadOnly } from '../db.js';
+import {
+  assertProfileExistsInDb,
+  assertValidProfileId,
+  getActiveProfileId,
+  isDbConfigured,
+  isDbReadOnly,
+} from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
 export * from './types.js';
@@ -155,7 +161,10 @@ export async function dispatchTool(name: string, args: Record<string, any>): Pro
     );
   }
 
-  const profileId = await getActiveProfileId();
+  const profileId = assertValidProfileId(await getActiveProfileId(), 'profile_id');
+  if (WRITE_TOOLS.has(name)) {
+    await assertProfileExistsInDb(profileId);
+  }
   const ctx: ToolContext = {
     profileId,
   };

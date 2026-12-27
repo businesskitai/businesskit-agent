@@ -112,6 +112,10 @@ test('TS social_tool_* contract tests against real Rust SQLite DDL', async () =>
 
   const profileId = 'prof_ts_social';
   const now = 1796119000;
+  await client.execute({
+    sql: `INSERT INTO profiles (id, user_id, slug, title) VALUES (?, 'u_test', ?, 'Social Test')`,
+    args: [profileId, profileId],
+  });
   __setDbClientForTest(client, profileId);
 
   try {

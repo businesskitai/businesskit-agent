@@ -42,19 +42,16 @@ if [ -d "$CREDS_DIR" ]; then
   done
 fi
 
-CONFIGURE_ALL=false
 SELECTED_PROFILE=""
 
 if [ "$1" = "--all" ]; then
-  CONFIGURE_ALL=true
-  if [ "${#PROFILES[@]}" -gt 0 ]; then
-    SELECTED_PROFILE="${PROFILES[0]}"
-  fi
+  echo "Error: --all is disabled (one clone = one client). Pass a single <profile_id> or set BUSINESSKIT_PROFILE." >&2
+  exit 1
 elif [ -n "$1" ]; then
   SELECTED_PROFILE="$1"
 elif [ -n "$BUSINESSKIT_PROFILE" ]; then
   SELECTED_PROFILE="$BUSINESSKIT_PROFILE"
-elif [ "${#PROFILES[@]}" -gt 0 ]; then
+elif [ "${#PROFILES[@]}" -eq 1 ]; then
   SELECTED_PROFILE="${PROFILES[0]}"
 fi
 
@@ -69,13 +66,21 @@ if [ "${#PROFILES[@]}" -gt 0 ]; then
   done
 fi
 
-if [ -n "$SELECTED_PROFILE" ]; then
-  echo "✓ Selected primary profile: $SELECTED_PROFILE"
-  MCP_ARGS='["--mcp", "--profile", "'"${SELECTED_PROFILE}"'"]'
-else
-  echo "✓ Using active BusinessKit profile"
-  MCP_ARGS='["--mcp"]'
+if [ -z "$SELECTED_PROFILE" ]; then
+  echo "Error: No profile selected. Refusing to start MCP unlocked." >&2
+  echo "Usage: ./scripts/setup.sh <profile_id>   (or set BUSINESSKIT_PROFILE=<profile_id>)" >&2
+  exit 1
 fi
+
+case "$SELECTED_PROFILE" in
+  *'${'*'}'*|*'{{'*'}}'*)
+    echo "Error: Profile ID '${SELECTED_PROFILE}' contains an unexpanded placeholder. Pass a real <profile_id>." >&2
+    exit 1
+    ;;
+esac
+
+echo "✓ Selected locked profile: $SELECTED_PROFILE"
+MCP_ARGS='["--mcp", "--profile", "'"${SELECTED_PROFILE}"'"]'
 
 # Build JSON server map
 build_mcp_servers_json() {
@@ -87,20 +92,6 @@ build_mcp_servers_json() {
     json="${json}\n    \"businesskit\": {\n      \"type\": \"stdio\",\n      \"command\": \"${BK_BIN}\",\n      \"args\": ${MCP_ARGS}\n    }"
   else
     json="${json}\n    \"businesskit\": {\n      \"command\": \"${BK_BIN}\",\n      \"args\": ${MCP_ARGS}\n    }"
-  fi
-
-  # If CONFIGURE_ALL is true, add an entry for each profile
-  if [ "$CONFIGURE_ALL" = "true" ] && [ "${#PROFILES[@]}" -gt 1 ]; then
-    for p in "${PROFILES[@]}"; do
-      short_id="${p:0:8}"
-      server_name="businesskit-${short_id}"
-      p_args='["--mcp", "--profile", "'"${p}"'"]'
-      if [ "$is_vscode" = "true" ]; then
-        json="${json},\n    \"${server_name}\": {\n      \"type\": \"stdio\",\n      \"command\": \"${BK_BIN}\",\n      \"args\": ${p_args}\n    }"
-      else
-        json="${json},\n    \"${server_name}\": {\n      \"command\": \"${BK_BIN}\",\n      \"args\": ${p_args}\n    }"
-      fi
-    done
   fi
 
   json="${json}\n  }"
@@ -161,9 +152,9 @@ echo "  - Cursor (open this directory in Cursor)"
 echo "  - Claude Code (run 'claude' in this directory)"
 echo "  - VS Code Copilot"
 
-if [ "$CONFIGURE_ALL" = "false" ] && [ "${#PROFILES[@]}" -gt 1 ]; then
+if [ "${#PROFILES[@]}" -gt 1 ]; then
   echo ""
-  echo "Multi-Profile Parallel Operations:"
-  echo "  - To switch profile inside a running session: call 'profile_switch(profile_id=\"...\")'"
-  echo "  - To configure all discovered profiles as dedicated parallel servers: run './scripts/setup.sh --all'"
+  echo "Multi-Client Note:"
+  echo "  - One clone = one client. This clone is locked to '${SELECTED_PROFILE}' via --profile."
+  echo "  - For another client, use a separate clone or run the BusinessKit desktop app."
 fi

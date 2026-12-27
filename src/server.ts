@@ -10,10 +10,13 @@ import {
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
 import { allTools, getAllToolDefinitions, dispatchTool } from './tools/index.js';
-import { isDbConfigured } from './db.js';
+import { assertValidProfileId, isDbConfigured, setActiveProfileId } from './db.js';
 import { runOffDeviceInboxTick, runOffDeviceSocialTick } from './worker-tick.js';
 
-export async function startServer(): Promise<void> {
+// Pass argv explicitly so --profile is honored in both CLI and stdio MCP modes
+export async function startServer(argv: string[] = process.argv.slice(2)): Promise<void> {
+  resolveProfileFlag(argv);
+
   const server = new Server(
     {
       name: 'io.github.businesskitai/agent',
@@ -68,6 +71,52 @@ export async function startServer(): Promise<void> {
   console.error(`[BusinessKit MCP] Database connection status: ${isDbConfigured() ? 'CONFIGURED' : 'NOT CONFIGURED (set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env)'}`);
 }
 
+/**
+ * Parses `--profile <id>` or `--profile=<id>` from argv and locks `currentProfileId`.
+ * Fails closed if `--profile` is empty or disagrees with `PROFILE_ID` / `BK_PROFILE_ID`.
+ */
+export function resolveProfileFlag(argv: string[]): string | undefined {
+  let flagProfile: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--profile') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        throw new Error('--profile requires a non-empty profile ID.');
+      }
+      flagProfile = assertValidProfileId(next, '--profile');
+      i++;
+    } else if (a.startsWith('--profile=')) {
+      flagProfile = assertValidProfileId(a.slice('--profile='.length), '--profile');
+    }
+  }
+
+  const hasEnvPid =
+    Object.prototype.hasOwnProperty.call(process.env, 'PROFILE_ID') &&
+    process.env.PROFILE_ID !== undefined;
+  const hasEnvBkPid =
+    Object.prototype.hasOwnProperty.call(process.env, 'BK_PROFILE_ID') &&
+    process.env.BK_PROFILE_ID !== undefined;
+
+  const envProfile = hasEnvPid
+    ? assertValidProfileId(process.env.PROFILE_ID, 'PROFILE_ID')
+    : hasEnvBkPid
+      ? assertValidProfileId(process.env.BK_PROFILE_ID, 'BK_PROFILE_ID')
+      : '';
+
+  if (flagProfile && envProfile && flagProfile !== envProfile) {
+    throw new Error(
+      `Profile mismatch: --profile '${flagProfile}' does not match PROFILE_ID '${envProfile}'. One clone per client.`
+    );
+  }
+
+  const chosen = flagProfile || envProfile || undefined;
+  if (flagProfile) {
+    setActiveProfileId(flagProfile);
+  }
+  return chosen;
+}
+
 // Direct CLI dispatcher (`bk tools`, `bk call <tool> [json]`, `bk tick-inbox`, `bk tick-social`)
 export async function runCliCommand(argv: string[]): Promise<boolean> {
   const [cmd, ...rest] = argv;
@@ -81,25 +130,33 @@ export async function runCliCommand(argv: string[]): Promise<boolean> {
     return true;
   }
   if (cmd === 'call') {
-    const toolName = rest[0];
-    if (!toolName) {
-      throw new Error('Usage: bk call <tool_name> [json_args]');
+    const flagProfile = resolveProfileFlag(rest);
+    const cleaned: string[] = [];
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === '--profile') {
+        i++;
+      } else if (!rest[i].startsWith('--profile=')) {
+        cleaned.push(rest[i]);
+      }
     }
-    const rawArgs = rest[1] ? JSON.parse(rest[1]) : {};
+    const toolName = cleaned[0];
+    if (!toolName) {
+      throw new Error('Usage: bk call [--profile <id>] <tool_name> [json_args]');
+    }
+    const rawArgs = cleaned[1] ? JSON.parse(cleaned[1]) : {};
+    if (flagProfile) setActiveProfileId(flagProfile);
     const res = await dispatchTool(toolName, rawArgs);
     console.log(typeof res === 'string' ? res : JSON.stringify(res, null, 2));
     return true;
   }
   if (cmd === 'tick-inbox') {
-    const profIdx = rest.indexOf('--profile');
-    const profileId = profIdx >= 0 ? rest[profIdx + 1] : undefined;
+    const profileId = resolveProfileFlag(rest);
     const summary = await runOffDeviceInboxTick(profileId);
     console.log(JSON.stringify(summary, null, 2));
     return true;
   }
   if (cmd === 'tick-social') {
-    const profIdx = rest.indexOf('--profile');
-    const profileId = profIdx >= 0 ? rest[profIdx + 1] : undefined;
+    const profileId = resolveProfileFlag(rest);
     const summary = await runOffDeviceSocialTick(profileId);
     console.log(JSON.stringify(summary, null, 2));
     return true;

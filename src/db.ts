@@ -28,11 +28,30 @@ interface ScopedDbState {
 }
 
 const dbScopeStore = new AsyncLocalStorage<ScopedDbState>();
+const verifiedProfileCache = new Set<string>();
 
 let testClientInstance: DbClientLike | null = null;
 let currentProfileId: string =
   (typeof process !== 'undefined' ? process.env.PROFILE_ID || process.env.BK_PROFILE_ID : '') || '';
 let profileResolved = false;
+
+export function isUnexpandedProfilePlaceholder(value: string): boolean {
+  const v = value.trim();
+  return /\$\{[^}]*\}/.test(v) || /\{\{[^}]*\}\}/.test(v);
+}
+
+export function assertValidProfileId(raw: string | undefined | null, source = 'PROFILE_ID'): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) {
+    throw new Error(`${source} must be a non-empty profile ID.`);
+  }
+  if (isUnexpandedProfilePlaceholder(trimmed)) {
+    throw new Error(
+      `${source} contains an unexpanded placeholder ('${trimmed}'). Set a real profile ID.`
+    );
+  }
+  return trimmed;
+}
 
 function getEnvVar(key: string): string | undefined {
   if (typeof process !== 'undefined' && process.env) {
@@ -195,11 +214,15 @@ export async function runWithTursoDb<T>(
   fn: () => Promise<T>
 ): Promise<T> {
   const cleanBase = normalizeTursoHttpUrl(config.url);
+  const profileId =
+    config.profileId !== undefined
+      ? assertValidProfileId(config.profileId, 'profileId')
+      : '';
   const state: ScopedDbState = {
     url: cleanBase,
     pipelineUrl: `${cleanBase}/v2/pipeline`,
     authHeader: `Bearer ${config.token.trim()}`,
-    profileId: (config.profileId || 'default').trim(),
+    profileId,
     readOnly: Boolean(config.readOnly),
   };
   return dbScopeStore.run(state, fn);
@@ -308,47 +331,124 @@ export function getDbClient(): DbClientLike {
 export async function getActiveProfileId(): Promise<string> {
   const scoped = dbScopeStore.getStore();
   if (scoped?.profileId) {
-    return scoped.profileId;
+    return assertValidProfileId(scoped.profileId, 'profileId');
   }
 
   if (currentProfileId) {
-    return currentProfileId;
+    return assertValidProfileId(currentProfileId, 'PROFILE_ID');
   }
 
-  if (profileResolved || !isDbConfigured()) {
-    currentProfileId = 'default';
+  // Fail closed if PROFILE_ID / BK_PROFILE_ID was explicitly set to empty or an unexpanded placeholder
+  if (typeof process !== 'undefined' && process.env) {
+    if (Object.prototype.hasOwnProperty.call(process.env, 'PROFILE_ID') && process.env.PROFILE_ID !== undefined) {
+      return assertValidProfileId(process.env.PROFILE_ID, 'PROFILE_ID');
+    }
+    if (Object.prototype.hasOwnProperty.call(process.env, 'BK_PROFILE_ID') && process.env.BK_PROFILE_ID !== undefined) {
+      return assertValidProfileId(process.env.BK_PROFILE_ID, 'BK_PROFILE_ID');
+    }
+  }
+
+  if (!isDbConfigured()) {
+    throw new Error(
+      'No profile configured. Set PROFILE_ID in .env (one businesskit-agent clone per client).'
+    );
+  }
+
+  if (profileResolved) {
+    throw new Error(
+      'No profile configured. Set PROFILE_ID in .env (one businesskit-agent clone per client).'
+    );
+  }
+
+  profileResolved = true;
+
+  const rows = await query<{ id: string }>('SELECT id FROM profiles LIMIT 2');
+  const validIds = rows.map((r) => String(r.id || '').trim()).filter(Boolean);
+  if (validIds.length === 1) {
+    currentProfileId = validIds[0];
     return currentProfileId;
+  }
+  if (validIds.length > 1) {
+    throw new Error(
+      'Multiple profiles found in database. Set PROFILE_ID in .env to lock this clone to one client.'
+    );
   }
 
   try {
-    profileResolved = true;
-    const rows = await query<{ id: string }>('SELECT id FROM profiles LIMIT 1');
-    if (rows.length > 0 && rows[0].id) {
-      currentProfileId = String(rows[0].id);
+    const shopRows = await query<{ profile_id: string }>(
+      "SELECT DISTINCT profile_id FROM shop_items WHERE profile_id IS NOT NULL AND profile_id != '' LIMIT 2"
+    );
+    const shopIds = shopRows.map((r) => String(r.profile_id || '').trim()).filter(Boolean);
+    if (shopIds.length === 1) {
+      currentProfileId = shopIds[0];
       return currentProfileId;
     }
-
-    const shopRows = await query<{ profile_id: string }>('SELECT profile_id FROM shop_items LIMIT 1');
-    if (shopRows.length > 0 && shopRows[0].profile_id) {
-      currentProfileId = String(shopRows[0].profile_id);
-      return currentProfileId;
+    if (shopIds.length > 1) {
+      throw new Error(
+        'Multiple profiles found in shop_items. Set PROFILE_ID in .env to lock this clone to one client.'
+      );
     }
   } catch (err: any) {
-    console.error('[DB] Profile lookup error (defaulting to "default"):', err?.message || err);
+    if (String(err?.message || '').includes('Multiple profiles found')) {
+      throw err;
+    }
+    // shop_items may not exist on a fresh DB — fall through to explicit error
   }
 
-  currentProfileId = 'default';
-  return currentProfileId;
+  throw new Error(
+    'No profile found in database and PROFILE_ID is not set. Set PROFILE_ID in .env (one clone per client).'
+  );
 }
 
 export function setActiveProfileId(id: string): void {
+  const clean = assertValidProfileId(id, 'profile_id');
   const scoped = dbScopeStore.getStore();
   if (scoped) {
-    scoped.profileId = id.trim();
+    scoped.profileId = clean;
     return;
   }
-  currentProfileId = id.trim();
+  currentProfileId = clean;
   profileResolved = true;
+}
+
+/**
+ * Verifies that `profileId` exists in the `profiles` table before allowing any write.
+ * Skips only if the database has no `profiles` table at all (minimal test fixtures).
+ */
+export async function assertProfileExistsInDb(profileId: string): Promise<void> {
+  const clean = assertValidProfileId(profileId, 'profile_id');
+  const scoped = dbScopeStore.getStore();
+  const cfg = !testClientInstance ? getTursoConfig() : null;
+  const cacheKey = scoped
+    ? `${scoped.pipelineUrl}\0${clean}`
+    : cfg
+      ? `${normalizeTursoHttpUrl(cfg.url)}/v2/pipeline\0${clean}`
+      : null;
+
+  if (cacheKey && verifiedProfileCache.has(cacheKey)) {
+    return;
+  }
+
+  const tables = await query<{ name: string }>(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'profiles' LIMIT 1"
+  );
+  if (tables.length === 0) {
+    return;
+  }
+
+  const rows = await query<{ id: string }>(
+    'SELECT id FROM profiles WHERE id = ?1 LIMIT 1',
+    [clean]
+  );
+  if (rows.length === 0) {
+    throw new Error(
+      `Profile '${clean}' does not exist in the database. Refusing to write under an unknown profile ID.`
+    );
+  }
+
+  if (cacheKey) {
+    verifiedProfileCache.add(cacheKey);
+  }
 }
 
 export async function query<T = any>(sql: string, args: any[] = []): Promise<T[]> {

@@ -65,6 +65,10 @@ test('TS inbox_tool_* contract tests against real Rust INBOX_SCHEMA & AGENTS_SCH
 
   const profileId = 'prof_ts_contract';
   const now = 1796119000;
+  await client.execute({
+    sql: `INSERT INTO profiles (id, user_id, slug, title) VALUES (?, 'u_test', ?, 'Inbox Test')`,
+    args: [profileId, profileId],
+  });
   __setDbClientForTest(client, profileId);
 
   try {

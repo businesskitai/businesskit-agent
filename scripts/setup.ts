@@ -42,7 +42,10 @@ console.log(`✓ Found binary: ${bkBin}`);
 // 2. Locate Profiles
 const credsDir = path.join(process.env.HOME || '', '.businesskit/creds');
 const arg = process.argv[2] || '';
-const configureAll = arg === '--all';
+if (arg === '--all') {
+  console.error('Error: --all is disabled (one clone = one client). Pass a single <profile_id> or set BUSINESSKIT_PROFILE.');
+  process.exit(1);
+}
 let discoveredProfiles: string[] = [];
 
 if (fs.existsSync(credsDir)) {
@@ -52,8 +55,8 @@ if (fs.existsSync(credsDir)) {
     .map((f) => f.replace(/^userdb_/, '').replace(/\.dat$/, ''));
 }
 
-let selectedProfile = !configureAll && arg ? arg : process.env.BUSINESSKIT_PROFILE || '';
-if (!selectedProfile && discoveredProfiles.length > 0) {
+let selectedProfile = arg || process.env.BUSINESSKIT_PROFILE || '';
+if (!selectedProfile && discoveredProfiles.length === 1) {
   selectedProfile = discoveredProfiles[0];
 }
 
@@ -64,8 +67,19 @@ if (discoveredProfiles.length > 0) {
   }
 }
 
-const primaryArgs = selectedProfile ? ['--mcp', '--profile', selectedProfile] : ['--mcp'];
-console.log(selectedProfile ? `✓ Target profile: ${selectedProfile}` : '✓ Using active BusinessKit profile');
+if (!selectedProfile) {
+  console.error('Error: No profile selected. Refusing to start MCP unlocked.');
+  console.error('Usage: npx tsx scripts/setup.ts <profile_id>   (or set BUSINESSKIT_PROFILE=<profile_id>)');
+  process.exit(1);
+}
+
+if (/\$\{[^}]*\}/.test(selectedProfile) || /\{\{[^}]*\}\}/.test(selectedProfile)) {
+  console.error(`Error: Profile ID '${selectedProfile}' contains an unexpanded placeholder. Pass a real <profile_id>.`);
+  process.exit(1);
+}
+
+const primaryArgs = ['--mcp', '--profile', selectedProfile];
+console.log(`✓ Locked target profile: ${selectedProfile}`);
 
 // Build MCP servers dictionary
 const mcpServers: Record<string, { command: string; args: string[] }> = {
@@ -82,16 +96,6 @@ const vscodeServers: Record<string, { type: string; command: string; args: strin
     args: primaryArgs,
   },
 };
-
-if (configureAll && discoveredProfiles.length > 1) {
-  for (const p of discoveredProfiles) {
-    const shortId = p.slice(0, 8);
-    const sName = `businesskit-${shortId}`;
-    const pArgs = ['--mcp', '--profile', p];
-    mcpServers[sName] = { command: bkBin, args: pArgs };
-    vscodeServers[sName] = { type: 'stdio', command: bkBin, args: pArgs };
-  }
-}
 
 // 3. Output directory
 const outputDir = path.join(ROOT_DIR, 'output');
@@ -122,8 +126,8 @@ fs.writeFileSync(path.join(geminiDir, 'mcp_config.json'), JSON.stringify(claudeC
 console.log('✓ Wrote .gemini/mcp_config.json (Antigravity / Gemini)');
 
 console.log('\n=== Ready! Launch any agentic CLI to interact with BusinessKit ===');
-if (!configureAll && discoveredProfiles.length > 1) {
-  console.log('\nMulti-Profile Parallel Operations:');
-  console.log('  - To switch profile inside a running session: call profile_switch(profile_id="...")');
-  console.log('  - To configure all discovered profiles as dedicated parallel servers: run ts-node scripts/setup.ts --all');
+if (discoveredProfiles.length > 1) {
+  console.log('\nMulti-Client Note:');
+  console.log(`  - One clone = one client. This clone is locked to '${selectedProfile}' via --profile.`);
+  console.log('  - For another client, use a separate clone or run the BusinessKit desktop app.');
 }

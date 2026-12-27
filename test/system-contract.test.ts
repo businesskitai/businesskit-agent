@@ -4,8 +4,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createClient } from '@libsql/client';
-import { __setDbClientForTest, setActiveProfileId } from '../src/db.js';
+import {
+  __setDbClientForTest,
+  assertProfileExistsInDb,
+  assertValidProfileId,
+  getActiveProfileId,
+  isUnexpandedProfilePlaceholder,
+  runWithTursoDb,
+  setActiveProfileId,
+} from '../src/db.js';
 import { dispatchTool } from '../src/tools/index.js';
+import { resolveProfileFlag } from '../src/server.js';
+import { handleAutomationFetch } from '../../businesskit-web/src/automation/routes.js';
+import { signPayload } from '../../businesskit-web/src/automation/auth.js';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 test('TS system_* tools inspect real SQLite schema, connections, and return structured fallbacks', async () => {
   const client = createClient({ url: ':memory:' });
@@ -70,4 +85,343 @@ test('TS system_* tools inspect real SQLite schema, connections, and return stru
   const deploySite = await dispatchTool('system_deploy_site', {});
   assert.equal(deploySite.success, false);
   assert.equal(deploySite.desktop_deploy_available, false);
+
+  // 5. profile_switch is disabled in a per-client clone
+  await assert.rejects(
+    () => dispatchTool('profile_switch', { profile_id: 'other_client' }),
+    /profile_switch is disabled/
+  );
+  assert.equal(await getActiveProfileId(), 'p_sys_e2e');
+});
+
+test('getActiveProfileId never falls back to default or first of multiple profiles', async () => {
+  const prevPid = process.env.PROFILE_ID;
+  const prevBkPid = process.env.BK_PROFILE_ID;
+  delete process.env.PROFILE_ID;
+  delete process.env.BK_PROFILE_ID;
+  try {
+    // 0 profiles -> must throw (never 'default')
+    const emptyDb = createClient({ url: ':memory:' });
+    await emptyDb.execute('CREATE TABLE profiles (id TEXT PRIMARY KEY)');
+    __setDbClientForTest(null);
+    __setDbClientForTest(emptyDb as any);
+    await assert.rejects(() => getActiveProfileId(), /No profile found|No profile configured/);
+
+    // Exactly 1 profile -> auto-select allowed
+    const oneDb = createClient({ url: ':memory:' });
+    await oneDb.execute('CREATE TABLE profiles (id TEXT PRIMARY KEY)');
+    await oneDb.execute("INSERT INTO profiles (id) VALUES ('only_client')");
+    __setDbClientForTest(null);
+    __setDbClientForTest(oneDb as any);
+    assert.equal(await getActiveProfileId(), 'only_client');
+
+    // 2+ profiles -> must throw (never pick first row)
+    const multiDb = createClient({ url: ':memory:' });
+    await multiDb.execute('CREATE TABLE profiles (id TEXT PRIMARY KEY)');
+    await multiDb.execute("INSERT INTO profiles (id) VALUES ('client_a')");
+    await multiDb.execute("INSERT INTO profiles (id) VALUES ('client_b')");
+    __setDbClientForTest(null);
+    __setDbClientForTest(multiDb as any);
+    await assert.rejects(() => getActiveProfileId(), /Multiple profiles found/);
+  } finally {
+    __setDbClientForTest(null);
+    if (prevPid !== undefined) process.env.PROFILE_ID = prevPid;
+    if (prevBkPid !== undefined) process.env.BK_PROFILE_ID = prevBkPid;
+  }
+});
+
+test('setup scripts refuse to generate unlocked MCP configs without a profile', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-home-'));
+  const fakeBin = path.join(fakeHome, 'businesskit');
+  fs.writeFileSync(fakeBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  try {
+    assert.throws(() => {
+      execFileSync('bash', ['scripts/setup.sh'], {
+        cwd: path.resolve(process.cwd()),
+        env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin, BUSINESSKIT_PROFILE: '' },
+        stdio: 'pipe',
+      });
+    }, /No profile selected/i);
+
+    assert.throws(() => {
+      execFileSync('npx', ['tsx', 'scripts/setup.ts'], {
+        cwd: path.resolve(process.cwd()),
+        env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin, BUSINESSKIT_PROFILE: '' },
+        stdio: 'pipe',
+      });
+    }, /No profile selected/i);
+
+    const plugin = JSON.parse(fs.readFileSync('.superconsole-plugin/plugin.json', 'utf8'));
+    assert.ok(plugin.args.includes('--profile'), 'plugin.json top-level args must include --profile');
+    assert.ok(plugin.mcp[0].args.includes('--profile'), 'plugin.json mcp[0].args must include --profile');
+
+    assert.throws(() => {
+      execFileSync('bash', ['scripts/setup.sh', '--all'], {
+        cwd: path.resolve(process.cwd()),
+        env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin },
+        stdio: 'pipe',
+      });
+    }, /--all is disabled/i);
+
+    assert.throws(() => {
+      execFileSync('npx', ['tsx', 'scripts/setup.ts', '--all'], {
+        cwd: path.resolve(process.cwd()),
+        env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin },
+        stdio: 'pipe',
+      });
+    }, /--all is disabled/i);
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+  }
+});
+
+test('resolveProfileFlag honors --profile, matches PROFILE_ID, and fails closed on mismatch or empty flag', () => {
+  const prevPid = process.env.PROFILE_ID;
+  const prevBkPid = process.env.BK_PROFILE_ID;
+  delete process.env.PROFILE_ID;
+  delete process.env.BK_PROFILE_ID;
+  try {
+    assert.equal(resolveProfileFlag(['--profile', 'p_flag']), 'p_flag');
+    assert.equal(resolveProfileFlag(['--profile=p_eq']), 'p_eq');
+    assert.equal(resolveProfileFlag([]), undefined);
+
+    process.env.PROFILE_ID = 'p_env';
+    assert.equal(resolveProfileFlag([]), 'p_env');
+    assert.equal(resolveProfileFlag(['--profile', 'p_env']), 'p_env');
+    assert.throws(() => resolveProfileFlag(['--profile', 'p_other']), /Profile mismatch/);
+    assert.throws(() => resolveProfileFlag(['--profile=p_other']), /Profile mismatch/);
+
+    delete process.env.PROFILE_ID;
+    process.env.BK_PROFILE_ID = 'p_bk';
+    assert.equal(resolveProfileFlag(['--profile', 'p_bk']), 'p_bk');
+    assert.throws(() => resolveProfileFlag(['--profile', 'p_other']), /Profile mismatch/);
+
+    delete process.env.BK_PROFILE_ID;
+    assert.throws(() => resolveProfileFlag(['--profile']), /non-empty profile ID/);
+    assert.throws(() => resolveProfileFlag(['--profile', '']), /non-empty profile ID/);
+    assert.throws(() => resolveProfileFlag(['--profile=']), /non-empty profile ID/);
+    assert.throws(() => resolveProfileFlag(['--profile', '--other']), /non-empty profile ID/);
+  } finally {
+    if (prevPid !== undefined) process.env.PROFILE_ID = prevPid;
+    else delete process.env.PROFILE_ID;
+    if (prevBkPid !== undefined) process.env.BK_PROFILE_ID = prevBkPid;
+    else delete process.env.BK_PROFILE_ID;
+  }
+});
+
+test('MCP configs and templates lock profile via PROFILE_ID or --profile', () => {
+  for (const cfgPath of [
+    'mcp_config.json',
+    '.mcp.json',
+    '.cursor/mcp.json',
+    '.gemini/mcp_config.json',
+  ]) {
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    assert.equal(cfg.mcpServers.businesskit.env.PROFILE_ID, '${PROFILE_ID}', `${cfgPath} must include PROFILE_ID`);
+  }
+  const vscodeCfg = JSON.parse(fs.readFileSync('.vscode/mcp.json', 'utf8'));
+  assert.equal(vscodeCfg.servers.businesskit.env.PROFILE_ID, '${PROFILE_ID}', '.vscode/mcp.json must include PROFILE_ID');
+
+  for (const tpl of [
+    'templates/antigravity.json',
+    'templates/claude-code.mcp.json',
+    'templates/cursor.mcp.json',
+  ]) {
+    const cfg = JSON.parse(fs.readFileSync(tpl, 'utf8'));
+    assert.ok(cfg.mcpServers.businesskit.args.includes('--profile'), `${tpl} must include --profile`);
+  }
+  const vscodeTpl = JSON.parse(fs.readFileSync('templates/vscode.mcp.json', 'utf8'));
+  assert.ok(vscodeTpl.servers.businesskit.args.includes('--profile'), 'templates/vscode.mcp.json must include --profile');
+
+  // Gitignored local MCP configs must not hold real tokens or secrets
+  for (const cfgPath of [
+    '.mcp.json',
+    '.cursor/mcp.json',
+    '.gemini/mcp_config.json',
+  ]) {
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    const env = cfg.mcpServers.businesskit.env || {};
+    assert.equal(env.TURSO_DATABASE_URL, '${TURSO_DATABASE_URL}', `${cfgPath} must not contain a real DB URL`);
+    assert.equal(env.TURSO_AUTH_TOKEN, '${TURSO_AUTH_TOKEN}', `${cfgPath} must not contain a real auth token`);
+  }
+  const vEnv = vscodeCfg.servers.businesskit.env || {};
+  assert.equal(vEnv.TURSO_DATABASE_URL, '${TURSO_DATABASE_URL}', '.vscode/mcp.json must not contain a real DB URL');
+  assert.equal(vEnv.TURSO_AUTH_TOKEN, '${TURSO_AUTH_TOKEN}', '.vscode/mcp.json must not contain a real auth token');
+});
+
+test('empty or unexpanded placeholders fail closed everywhere and unknown profile IDs are blocked before writes', async () => {
+  const prevPid = process.env.PROFILE_ID;
+  const prevBkPid = process.env.BK_PROFILE_ID;
+  delete process.env.PROFILE_ID;
+  delete process.env.BK_PROFILE_ID;
+  try {
+    for (const bad of ['', '   ', '${PROFILE_ID}', '${BK_PROFILE_ID}', '{{PROFILE_ID}}']) {
+      assert.throws(() => assertValidProfileId(bad, 'PROFILE_ID'));
+      assert.throws(() => setActiveProfileId(bad));
+      await assert.rejects(() => runWithTursoDb({ url: 'https://example.turso.io', token: 'tok', profileId: bad }, async () => {}));
+      if (bad.trim()) {
+        assert.equal(isUnexpandedProfilePlaceholder(bad), true);
+        assert.throws(() => resolveProfileFlag(['--profile', bad]));
+        assert.throws(() => resolveProfileFlag([`--profile=${bad}`]));
+      }
+    }
+
+    // Explicitly set env var to empty or unexpanded placeholder must fail closed
+    process.env.PROFILE_ID = '';
+    assert.throws(() => resolveProfileFlag([]), /non-empty profile ID/);
+    __setDbClientForTest(null);
+    await assert.rejects(() => getActiveProfileId(), /non-empty profile ID/);
+
+    process.env.PROFILE_ID = '${PROFILE_ID}';
+    assert.throws(() => resolveProfileFlag([]), /unexpanded placeholder/);
+    await assert.rejects(() => getActiveProfileId(), /unexpanded placeholder/);
+
+    delete process.env.PROFILE_ID;
+    process.env.BK_PROFILE_ID = '{{PROFILE_ID}}';
+    assert.throws(() => resolveProfileFlag([]), /unexpanded placeholder/);
+    await assert.rejects(() => getActiveProfileId(), /unexpanded placeholder/);
+
+    // Verify DB existence check before any write when `profiles` table exists
+    delete process.env.BK_PROFILE_ID;
+    const db = createClient({ url: ':memory:' });
+    await db.execute('CREATE TABLE profiles (id TEXT PRIMARY KEY)');
+    await db.execute("INSERT INTO profiles (id) VALUES ('p_real')");
+    await db.execute(`
+      CREATE TABLE contacts (
+        id TEXT PRIMARY KEY,
+        profile_id TEXT NOT NULL,
+        name TEXT,
+        email TEXT,
+        phone TEXT,
+        company TEXT,
+        tags TEXT,
+        source TEXT,
+        notes TEXT,
+        created_at INTEGER,
+        updated_at INTEGER
+      )
+    `);
+    __setDbClientForTest(db as any, 'p_ghost');
+    await assert.rejects(() => assertProfileExistsInDb('p_ghost'), /does not exist in the database/);
+    await assert.rejects(
+      () => dispatchTool('contact_create', { name: 'Ghost User', email: 'ghost@example.com' }),
+      /does not exist in the database/
+    );
+    const countAfterGhost = await db.execute('SELECT COUNT(*) AS c FROM contacts');
+    assert.equal(Number(countAfterGhost.rows[0].c), 0, 'write must be blocked when profile ID is missing in DB');
+
+    setActiveProfileId('p_real');
+    await assertProfileExistsInDb('p_real');
+  } finally {
+    __setDbClientForTest(null);
+    if (prevPid !== undefined) process.env.PROFILE_ID = prevPid;
+    else delete process.env.PROFILE_ID;
+    if (prevBkPid !== undefined) process.env.BK_PROFILE_ID = prevBkPid;
+    else delete process.env.BK_PROFILE_ID;
+  }
+});
+
+test('setup scripts reject unexpanded placeholders and generate locked configs in a fresh clone', () => {
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-home-'));
+  const fakeClone = fs.mkdtempSync(path.join(os.tmpdir(), 'bk-clone-'));
+  const fakeBin = path.join(fakeHome, 'businesskit');
+  fs.writeFileSync(fakeBin, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(fakeClone, 'scripts'), { recursive: true });
+  fs.copyFileSync('scripts/setup.sh', path.join(fakeClone, 'scripts/setup.sh'));
+  fs.copyFileSync('scripts/setup.ts', path.join(fakeClone, 'scripts/setup.ts'));
+  try {
+    // Reject unexpanded placeholders in both scripts
+    for (const bad of ['${PROFILE_ID}', '{{PROFILE_ID}}']) {
+      assert.throws(() => {
+        execFileSync('bash', ['scripts/setup.sh', bad], {
+          cwd: fakeClone,
+          env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin },
+          stdio: 'pipe',
+        });
+      }, /unexpanded placeholder/i);
+
+      assert.throws(() => {
+        execFileSync('npx', ['tsx', path.join(fakeClone, 'scripts/setup.ts'), bad], {
+          cwd: fakeClone,
+          env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin },
+          stdio: 'pipe',
+        });
+      }, /unexpanded placeholder/i);
+    }
+
+    // Fresh clone generation with setup.sh
+    execFileSync('bash', ['scripts/setup.sh', 'p_fresh_sh'], {
+      cwd: fakeClone,
+      env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin, PATH: '/usr/bin:/bin' },
+      stdio: 'pipe',
+    });
+    for (const rel of ['.mcp.json', '.cursor/mcp.json', '.gemini/mcp_config.json']) {
+      const cfg = JSON.parse(fs.readFileSync(path.join(fakeClone, rel), 'utf8'));
+      assert.deepEqual(cfg.mcpServers.businesskit.args, ['--mcp', '--profile', 'p_fresh_sh']);
+      assert.equal(cfg.mcpServers.businesskit.env, undefined, `${rel} should not embed plaintext tokens`);
+    }
+    const vsSh = JSON.parse(fs.readFileSync(path.join(fakeClone, '.vscode/mcp.json'), 'utf8'));
+    assert.deepEqual(vsSh.servers.businesskit.args, ['--mcp', '--profile', 'p_fresh_sh']);
+    assert.equal(vsSh.servers.businesskit.env, undefined);
+
+    // Fresh clone generation with setup.ts
+    execFileSync('npx', ['tsx', path.join(fakeClone, 'scripts/setup.ts'), 'p_fresh_ts'], {
+      cwd: fakeClone,
+      env: { ...process.env, HOME: fakeHome, BUSINESSKIT_BIN: fakeBin },
+      stdio: 'pipe',
+    });
+    for (const rel of ['.mcp.json', '.cursor/mcp.json', '.gemini/mcp_config.json']) {
+      const cfg = JSON.parse(fs.readFileSync(path.join(fakeClone, rel), 'utf8'));
+      assert.deepEqual(cfg.mcpServers.businesskit.args, ['--mcp', '--profile', 'p_fresh_ts']);
+      assert.equal(cfg.mcpServers.businesskit.env, undefined);
+    }
+    const vsTs = JSON.parse(fs.readFileSync(path.join(fakeClone, '.vscode/mcp.json'), 'utf8'));
+    assert.deepEqual(vsTs.servers.businesskit.args, ['--mcp', '--profile', 'p_fresh_ts']);
+    assert.equal(vsTs.servers.businesskit.env, undefined);
+  } finally {
+    fs.rmSync(fakeHome, { recursive: true, force: true });
+    fs.rmSync(fakeClone, { recursive: true, force: true });
+  }
+});
+
+test('Worker /mcp returns 400 when profile_id is missing or unexpanded', async () => {
+  const secret = 'test_worker_profile_secret';
+  const callMcp = async (pathAndQuery: string, envProfile?: string) => {
+    const rawBody = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'system_get_db_status', arguments: {} },
+    });
+    const ts = Math.floor(Date.now() / 1000);
+    const sig = await signPayload(secret, ts, rawBody, 'POST', pathAndQuery);
+    const req = new Request(`https://worker.example${pathAndQuery}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-BK-Timestamp': String(ts),
+        'X-BK-Signature': sig,
+      },
+      body: rawBody,
+    });
+    const res = await handleAutomationFetch(
+      req,
+      { AUTOMATION_SIGNING_SECRET: secret, ...(envProfile !== undefined ? { PROFILE_ID: envProfile } : {}) } as any,
+      { waitUntil: () => {} } as any,
+    );
+    assert.ok(res);
+    return { status: res.status, json: (await res.json()) as any };
+  };
+
+  for (const [pq, envPid] of [
+    ['/mcp', undefined],
+    ['/mcp?profile_id=', ''],
+    ['/mcp?profile_id=%24%7BPROFILE_ID%7D', undefined],
+    ['/mcp', '${PROFILE_ID}'],
+    ['/mcp', '{{PROFILE_ID}}'],
+  ] as const) {
+    const out = await callMcp(pq, envPid);
+    assert.equal(out.status, 400, `expected 400 for ${pq} env=${String(envPid)}`);
+    assert.match(String(out.json?.error?.message || ''), /profile_id/i);
+  }
 });

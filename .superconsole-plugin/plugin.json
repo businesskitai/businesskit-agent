@@ -15,7 +15,7 @@
       "name": "BusinessKit MCP",
       "type": "stdio",
       "command": "businesskit",
-      "args": ["--mcp"]
+      "args": ["--mcp", "--profile", "${BUSINESSKIT_PROFILE}"]
     }
   ],
   "commands": [
@@ -47,7 +47,7 @@
   "type": "mcp",
   "runtime": "stdio",
   "command": "businesskit",
-  "args": ["--mcp"],
+  "args": ["--mcp", "--profile", "${BUSINESSKIT_PROFILE}"],
   "tags": [
     "business",
     "billing",

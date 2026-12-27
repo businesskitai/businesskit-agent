@@ -36,7 +36,7 @@ if (arg1 === 'update' || arg1 === 'upgrade' || arg1 === '--update') {
           if (handled) return;
         }
         if (typeof mod.startServer === 'function') {
-          await mod.startServer();
+          await mod.startServer(process.argv.slice(2));
         }
       } catch (err) {
         console.error('[BusinessKit CLI/MCP] Error:', err);
