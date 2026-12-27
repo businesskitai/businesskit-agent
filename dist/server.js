@@ -10,9 +10,26 @@ import {
 // src/db.ts
 import { AsyncLocalStorage } from "node:async_hooks";
 var dbScopeStore = new AsyncLocalStorage();
+var verifiedProfileCache = /* @__PURE__ */ new Set();
 var testClientInstance = null;
 var currentProfileId = (typeof process !== "undefined" ? process.env.PROFILE_ID || process.env.BK_PROFILE_ID : "") || "";
 var profileResolved = false;
+function isUnexpandedProfilePlaceholder(value) {
+  const v = value.trim();
+  return /\$\{[^}]*\}/.test(v) || /\{\{[^}]*\}\}/.test(v);
+}
+function assertValidProfileId(raw, source = "PROFILE_ID") {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) {
+    throw new Error(`${source} must be a non-empty profile ID.`);
+  }
+  if (isUnexpandedProfilePlaceholder(trimmed)) {
+    throw new Error(
+      `${source} contains an unexpanded placeholder ('${trimmed}'). Set a real profile ID.`
+    );
+  }
+  return trimmed;
+}
 function getEnvVar(key) {
   if (typeof process !== "undefined" && process.env) {
     return process.env[key];
@@ -191,41 +208,100 @@ function getDbClient() {
 async function getActiveProfileId() {
   const scoped = dbScopeStore.getStore();
   if (scoped?.profileId) {
-    return scoped.profileId;
+    return assertValidProfileId(scoped.profileId, "profileId");
   }
   if (currentProfileId) {
+    return assertValidProfileId(currentProfileId, "PROFILE_ID");
+  }
+  if (typeof process !== "undefined" && process.env) {
+    if (Object.prototype.hasOwnProperty.call(process.env, "PROFILE_ID") && process.env.PROFILE_ID !== void 0) {
+      return assertValidProfileId(process.env.PROFILE_ID, "PROFILE_ID");
+    }
+    if (Object.prototype.hasOwnProperty.call(process.env, "BK_PROFILE_ID") && process.env.BK_PROFILE_ID !== void 0) {
+      return assertValidProfileId(process.env.BK_PROFILE_ID, "BK_PROFILE_ID");
+    }
+  }
+  if (!isDbConfigured()) {
+    throw new Error(
+      "No profile configured. Set PROFILE_ID in .env (one businesskit-agent clone per client)."
+    );
+  }
+  if (profileResolved) {
+    throw new Error(
+      "No profile configured. Set PROFILE_ID in .env (one businesskit-agent clone per client)."
+    );
+  }
+  profileResolved = true;
+  const rows = await query("SELECT id FROM profiles LIMIT 2");
+  const validIds = rows.map((r) => String(r.id || "").trim()).filter(Boolean);
+  if (validIds.length === 1) {
+    currentProfileId = validIds[0];
     return currentProfileId;
   }
-  if (profileResolved || !isDbConfigured()) {
-    currentProfileId = "default";
-    return currentProfileId;
+  if (validIds.length > 1) {
+    throw new Error(
+      "Multiple profiles found in database. Set PROFILE_ID in .env to lock this clone to one client."
+    );
   }
   try {
-    profileResolved = true;
-    const rows = await query("SELECT id FROM profiles LIMIT 1");
-    if (rows.length > 0 && rows[0].id) {
-      currentProfileId = String(rows[0].id);
+    const shopRows = await query(
+      "SELECT DISTINCT profile_id FROM shop_items WHERE profile_id IS NOT NULL AND profile_id != '' LIMIT 2"
+    );
+    const shopIds = shopRows.map((r) => String(r.profile_id || "").trim()).filter(Boolean);
+    if (shopIds.length === 1) {
+      currentProfileId = shopIds[0];
       return currentProfileId;
     }
-    const shopRows = await query("SELECT profile_id FROM shop_items LIMIT 1");
-    if (shopRows.length > 0 && shopRows[0].profile_id) {
-      currentProfileId = String(shopRows[0].profile_id);
-      return currentProfileId;
+    if (shopIds.length > 1) {
+      throw new Error(
+        "Multiple profiles found in shop_items. Set PROFILE_ID in .env to lock this clone to one client."
+      );
     }
   } catch (err) {
-    console.error('[DB] Profile lookup error (defaulting to "default"):', err?.message || err);
+    if (String(err?.message || "").includes("Multiple profiles found")) {
+      throw err;
+    }
   }
-  currentProfileId = "default";
-  return currentProfileId;
+  throw new Error(
+    "No profile found in database and PROFILE_ID is not set. Set PROFILE_ID in .env (one clone per client)."
+  );
 }
 function setActiveProfileId(id) {
+  const clean = assertValidProfileId(id, "profile_id");
   const scoped = dbScopeStore.getStore();
   if (scoped) {
-    scoped.profileId = id.trim();
+    scoped.profileId = clean;
     return;
   }
-  currentProfileId = id.trim();
+  currentProfileId = clean;
   profileResolved = true;
+}
+async function assertProfileExistsInDb(profileId) {
+  const clean = assertValidProfileId(profileId, "profile_id");
+  const scoped = dbScopeStore.getStore();
+  const cfg = !testClientInstance ? getTursoConfig() : null;
+  const cacheKey = scoped ? `${scoped.pipelineUrl}\0${clean}` : cfg ? `${normalizeTursoHttpUrl(cfg.url)}/v2/pipeline\0${clean}` : null;
+  if (cacheKey && verifiedProfileCache.has(cacheKey)) {
+    return;
+  }
+  const tables = await query(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'profiles' LIMIT 1"
+  );
+  if (tables.length === 0) {
+    return;
+  }
+  const rows = await query(
+    "SELECT id FROM profiles WHERE id = ?1 LIMIT 1",
+    [clean]
+  );
+  if (rows.length === 0) {
+    throw new Error(
+      `Profile '${clean}' does not exist in the database. Refusing to write under an unknown profile ID.`
+    );
+  }
+  if (cacheKey) {
+    verifiedProfileCache.add(cacheKey);
+  }
 }
 async function query(sql, args = []) {
   if (testClientInstance) {
@@ -6077,7 +6153,6 @@ var inboxTools = [
       const profileId = ctx.profileId;
       const msgId = String(args.message_id || "").trim();
       const sendAfter = Number(args.send_after);
-      const approved = args.approved === true;
       if (!msgId) throw new Error("Missing required field: message_id");
       if (!Number.isFinite(sendAfter)) throw new Error("Missing required field: send_after (Unix timestamp)");
       const rows = await query(
@@ -6097,7 +6172,7 @@ var inboxTools = [
       if (r.agent_access === "none") {
         throw new Error("Mailbox agent_access is 'none' \u2014 scheduling send is disabled");
       }
-      const canScheduleDirectly = approved || r.author === "human" || r.purpose === "agent" && r.agent_access === "send_auto";
+      const canScheduleDirectly = r.author === "human" || r.purpose === "agent" && r.agent_access === "send_auto";
       if (!canScheduleDirectly) {
         const taskId = generateId("task");
         const idem = `sched:${msgId}:${sendAfter}`;
@@ -6905,15 +6980,14 @@ var inboxTools = [
   {
     name: "inbox_tool_release_held",
     domain: "inbox",
-    description: "Request releasing a suspicious/blocked message (approval-gated unless approved=true).",
+    description: "Request releasing a suspicious/blocked message (always queues human approval in the app).",
     inputSchema: {
       type: "object",
-      properties: { message_id: { type: "string" }, approved: { type: "boolean" } },
+      properties: { message_id: { type: "string" } },
       required: ["message_id"]
     },
     handler: async (args, ctx) => {
       const msgId = String(args.message_id || "").trim();
-      const approved = args.approved === true;
       if (!msgId) throw new Error("Missing required field: message_id");
       const rows = await query(
         "SELECT thread_id, from_addr, subject, screen_status FROM inbox_messages WHERE id = ? AND profile_id = ? LIMIT 1",
@@ -6924,29 +6998,22 @@ var inboxTools = [
       if (r.screen_status !== "suspicious" && r.screen_status !== "blocked") {
         return { message_id: msgId, screen_status: r.screen_status, status: "already_clean" };
       }
-      if (!approved) {
-        const taskId = generateId("task");
-        const now = Math.floor(Date.now() / 1e3);
-        await execute(
-          "INSERT OR IGNORE INTO agent_tasks (id, agent_id, profile_id, title, input, status, task_type, source_id, idempotency_key, created_at, updated_at) VALUES (?, 'inbox', ?, ?, ?, 'awaiting_approval', 'inbox_release_held', ?, ?, ?, ?)",
-          [
-            taskId,
-            ctx.profileId,
-            `Approve releasing held message from ${r.from_addr}`,
-            JSON.stringify({ message_id: msgId, thread_id: r.thread_id, from_addr: r.from_addr, subject: r.subject }),
-            msgId,
-            `release:${msgId}`,
-            now,
-            now
-          ]
-        );
-        return { message_id: msgId, task_id: taskId, status: "awaiting_approval" };
-      }
+      const taskId = generateId("task");
+      const now = Math.floor(Date.now() / 1e3);
       await execute(
-        "UPDATE inbox_messages SET screen_status = 'clean', updated_by = ?, updated_at = strftime('%s','now') WHERE id = ? AND profile_id = ?",
-        [ctx.agentName || "agent", msgId, ctx.profileId]
+        "INSERT OR IGNORE INTO agent_tasks (id, agent_id, profile_id, title, input, status, task_type, source_id, idempotency_key, created_at, updated_at) VALUES (?, 'inbox', ?, ?, ?, 'awaiting_approval', 'inbox_release_held', ?, ?, ?, ?)",
+        [
+          taskId,
+          ctx.profileId,
+          `Approve releasing held message from ${r.from_addr}`,
+          JSON.stringify({ message_id: msgId, thread_id: r.thread_id, from_addr: r.from_addr, subject: r.subject }),
+          msgId,
+          `release:${msgId}`,
+          now,
+          now
+        ]
       );
-      return { message_id: msgId, screen_status: "clean", status: "released" };
+      return { message_id: msgId, task_id: taskId, status: "awaiting_approval" };
     }
   },
   {
@@ -6963,8 +7030,7 @@ var inboxTools = [
         display_name: { type: "string" },
         connection_id: { type: "string" },
         send_provider: { type: "string", enum: ["provider", "ses", "cf_email", "smtp"] },
-        setup_cf_routing: { type: "boolean" },
-        approved: { type: "boolean" }
+        setup_cf_routing: { type: "boolean" }
       },
       required: ["address"]
     },
@@ -6987,7 +7053,6 @@ var inboxTools = [
       if (!["provider", "ses", "cf_email", "smtp"].includes(sendProviderPreview)) {
         throw new Error("Invalid send_provider");
       }
-      const approved = args.approved === true;
       const setupCfRouting = args.setup_cf_routing === true;
       const targetSvc = kind === "hosted" ? "cloudflare" : kind;
       const connRows = args.connection_id ? await query(
@@ -7001,7 +7066,7 @@ var inboxTools = [
       if (!connId) {
         throw new Error(`No active '${targetSvc}' connection found. Ask the user to connect ${targetSvc} in Inbox / Settings -> Connections first.`);
       }
-      if (!approved && (agentAccess === "send_auto" || setupCfRouting)) {
+      if (agentAccess === "send_auto" || setupCfRouting) {
         const taskId = generateId("task");
         const now2 = Math.floor(Date.now() / 1e3);
         await execute(
@@ -11099,7 +11164,7 @@ var systemTools = [
   {
     name: "profile_switch",
     domain: "system",
-    description: "Switch the active business/organization profile for this MCP session.",
+    description: "Disabled in per-client clones: each businesskit-agent clone is locked to one client. Use a separate clone per client with its own PROFILE_ID in .env.",
     inputSchema: {
       type: "object",
       properties: {
@@ -11107,17 +11172,10 @@ var systemTools = [
       },
       required: ["profile_id"]
     },
-    handler: async (args, _ctx) => {
-      const newProfileId = String(args.profile_id).trim();
-      if (!newProfileId) {
-        throw new Error("profile_id is required");
-      }
-      setActiveProfileId(newProfileId);
-      return {
-        success: true,
-        active_profile: newProfileId,
-        status: "switched"
-      };
+    handler: async (_args, ctx) => {
+      throw new Error(
+        `profile_switch is disabled: this businesskit-agent clone is locked to one client (active: '${ctx.profileId}'). Use a separate clone per client with its own PROFILE_ID in .env.`
+      );
     }
   },
   {
@@ -11415,7 +11473,10 @@ async function dispatchTool(name, args) {
       `Operation rejected: Database is connected in read-only mode (read-only token). Write tool '${name}' is disabled.`
     );
   }
-  const profileId = await getActiveProfileId();
+  const profileId = assertValidProfileId(await getActiveProfileId(), "profile_id");
+  if (WRITE_TOOLS.has(name)) {
+    await assertProfileExistsInDb(profileId);
+  }
   const ctx = {
     profileId
   };
@@ -11755,7 +11816,8 @@ async function runOffDeviceSocialTick(explicitProfileId) {
 }
 
 // src/server.ts
-async function startServer() {
+async function startServer(argv = process.argv.slice(2)) {
+  resolveProfileFlag(argv);
   const server = new Server(
     {
       name: "io.github.businesskitai/agent",
@@ -11803,6 +11865,35 @@ async function startServer() {
   console.error("[BusinessKit MCP] Server listening on stdio transport.");
   console.error(`[BusinessKit MCP] Database connection status: ${isDbConfigured() ? "CONFIGURED" : "NOT CONFIGURED (set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env)"}`);
 }
+function resolveProfileFlag(argv) {
+  let flagProfile;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--profile") {
+      const next = argv[i + 1];
+      if (!next || next.startsWith("--")) {
+        throw new Error("--profile requires a non-empty profile ID.");
+      }
+      flagProfile = assertValidProfileId(next, "--profile");
+      i++;
+    } else if (a.startsWith("--profile=")) {
+      flagProfile = assertValidProfileId(a.slice("--profile=".length), "--profile");
+    }
+  }
+  const hasEnvPid = Object.prototype.hasOwnProperty.call(process.env, "PROFILE_ID") && process.env.PROFILE_ID !== void 0;
+  const hasEnvBkPid = Object.prototype.hasOwnProperty.call(process.env, "BK_PROFILE_ID") && process.env.BK_PROFILE_ID !== void 0;
+  const envProfile = hasEnvPid ? assertValidProfileId(process.env.PROFILE_ID, "PROFILE_ID") : hasEnvBkPid ? assertValidProfileId(process.env.BK_PROFILE_ID, "BK_PROFILE_ID") : "";
+  if (flagProfile && envProfile && flagProfile !== envProfile) {
+    throw new Error(
+      `Profile mismatch: --profile '${flagProfile}' does not match PROFILE_ID '${envProfile}'. One clone per client.`
+    );
+  }
+  const chosen = flagProfile || envProfile || void 0;
+  if (flagProfile) {
+    setActiveProfileId(flagProfile);
+  }
+  return chosen;
+}
 async function runCliCommand(argv) {
   const [cmd, ...rest] = argv;
   if (cmd === "tools") {
@@ -11815,25 +11906,33 @@ async function runCliCommand(argv) {
     return true;
   }
   if (cmd === "call") {
-    const toolName = rest[0];
-    if (!toolName) {
-      throw new Error("Usage: bk call <tool_name> [json_args]");
+    const flagProfile = resolveProfileFlag(rest);
+    const cleaned = [];
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === "--profile") {
+        i++;
+      } else if (!rest[i].startsWith("--profile=")) {
+        cleaned.push(rest[i]);
+      }
     }
-    const rawArgs = rest[1] ? JSON.parse(rest[1]) : {};
+    const toolName = cleaned[0];
+    if (!toolName) {
+      throw new Error("Usage: bk call [--profile <id>] <tool_name> [json_args]");
+    }
+    const rawArgs = cleaned[1] ? JSON.parse(cleaned[1]) : {};
+    if (flagProfile) setActiveProfileId(flagProfile);
     const res = await dispatchTool(toolName, rawArgs);
     console.log(typeof res === "string" ? res : JSON.stringify(res, null, 2));
     return true;
   }
   if (cmd === "tick-inbox") {
-    const profIdx = rest.indexOf("--profile");
-    const profileId = profIdx >= 0 ? rest[profIdx + 1] : void 0;
+    const profileId = resolveProfileFlag(rest);
     const summary = await runOffDeviceInboxTick(profileId);
     console.log(JSON.stringify(summary, null, 2));
     return true;
   }
   if (cmd === "tick-social") {
-    const profIdx = rest.indexOf("--profile");
-    const profileId = profIdx >= 0 ? rest[profIdx + 1] : void 0;
+    const profileId = resolveProfileFlag(rest);
     const summary = await runOffDeviceSocialTick(profileId);
     console.log(JSON.stringify(summary, null, 2));
     return true;
@@ -11849,6 +11948,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
   });
 }
 export {
+  resolveProfileFlag,
   runCliCommand,
   startServer
 };
