@@ -4557,8 +4557,7 @@
       "risk": "read",
       "surfaces": [
         "app",
-        "repo",
-        "worker"
+        "repo"
       ],
       "input_schema": {
         "type": "object",
@@ -4585,8 +4584,7 @@
       "risk": "write",
       "surfaces": [
         "app",
-        "repo",
-        "worker"
+        "repo"
       ],
       "input_schema": {
         "type": "object",
@@ -4680,8 +4678,7 @@
       "risk": "write",
       "surfaces": [
         "app",
-        "repo",
-        "worker"
+        "repo"
       ],
       "input_schema": {
         "type": "object",
@@ -4965,7 +4962,7 @@
     {
       "name": "profile_switch",
       "domain": "system",
-      "description": "Switch the active business/organization profile for this MCP session.",
+      "description": "Disabled in per-client clones: each businesskit-agent clone is locked to one client. Use a separate clone per client with its own PROFILE_ID in .env.",
       "risk": "write",
       "surfaces": [
         "repo"

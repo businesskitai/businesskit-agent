@@ -2772,7 +2772,7 @@ var contentTools = [
     },
     handler: async (args, ctx) => {
       const title = optionalStr(args, ["title"]);
-      const rawBody = optionalStr(args, ["body_html", "content", "body_or_brief", "body"]);
+      const rawBody = optionalStr(args, ["body_html", "html", "content", "body_or_brief", "body"]);
       if (!title) throw new Error("Missing required field: title");
       if (!rawBody) throw new Error("Missing required field: body_html");
       const hub = await resolveCmsHub(ctx.profileId, optionalStr(args, ["content_type", "cms_slug", "cms_id", "type", "hub"]));
@@ -3152,7 +3152,7 @@ var contentTools = [
       const effHubSlug = targetHub?.slug || existing.hub_slug || "blog";
       const newSlugRaw = optionalStr(args, ["slug"]);
       const newSlug = newSlugRaw ? await ensureUniqueContentSlug(ctx.profileId, effCatId, newSlugRaw, existing.id) : null;
-      const rawBody = optionalStr(args, ["body_html", "content", "body_or_brief", "body"]);
+      const rawBody = optionalStr(args, ["body_html", "html", "content", "body_or_brief", "body"]);
       const newBody = rawBody ? ensureHtmlBody(rawBody) : null;
       const [newWc, newRt] = newBody ? computeWordsAndTime(newBody) : [null, null];
       const parentArg = optionalStr(args, ["collection_parent", "parent_collection", "parent_id"]);
