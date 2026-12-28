@@ -1152,6 +1152,345 @@
       "reference_css": ".comp-sc-footer { width: 100%; padding: 72px 24px 40px; background: var(--surface-1, #09090b); color: var(--text-primary, #ffffff); border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08)); } .comp-sc-footer .footer-container { max-width: 1140px; margin: 0 auto; } .comp-sc-footer .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 48px; margin-bottom: 56px; } .comp-sc-footer .brand-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; } .comp-sc-footer .logo-symbol { font-family: monospace; font-size: 18px; font-weight: 700; color: var(--accent, #38bdf8); } .comp-sc-footer .brand-name { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; } .comp-sc-footer .tagline { font-size: 14px; line-height: 1.6; color: var(--text-secondary, #a1a1aa); max-width: 360px; margin: 0 0 20px; } .comp-sc-footer .status-pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 9999px; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.25); font-size: 12px; font-weight: 500; color: #34d399; } .comp-sc-footer .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; } .comp-sc-footer .links-col h4 { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-primary, #ffffff); margin: 0 0 20px; } .comp-sc-footer .links-col ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; } .comp-sc-footer .links-col a { color: var(--text-secondary, #a1a1aa); text-decoration: none; font-size: 14px; transition: color 0.15s; } .comp-sc-footer .links-col a:hover { color: var(--text-primary, #ffffff); } .comp-sc-footer .footer-bottom { padding-top: 32px; border-top: 1px solid var(--border, rgba(255, 255, 255, 0.06)); font-size: 13px; color: var(--text-secondary, #71717a); } @media (max-width: 768px) { .comp-sc-footer .footer-grid { grid-template-columns: 1fr; gap: 32px; } }"
     },
     {
+      "type": "skill_drop",
+      "name": "Drops & Files",
+      "theme": "classic",
+      "category": "Lead Capture",
+      "description": "Interactive 3-step post & keyword drop unlocker with follow gate, subscriber email capture, preview card, unlimited downloads, file manifest, install prompt, and optional packs",
+      "ai_summary": "3-step drops & files gate: Step 1 validates post URL or keyword, Step 2 gates behind social follow actions and optional/required subscriber email capture, Step 3 reveals preview, downloads list, What's Inside files, How To Use steps, install prompt, and optional packs.",
+      "when_to_use": "Use for creator free drops, skills, lead magnets, or social-gated asset portals.",
+      "aliases": [
+        "skillDrop",
+        "skill_gate",
+        "skillGate"
+      ],
+      "schema": [
+        { "name": "creatorName", "label": "Display Name", "type": "text" },
+        { "name": "creatorHandle", "label": "Handle", "type": "text" },
+        { "name": "creatorAvatarUrl", "label": "Avatar", "type": "image" },
+        { "name": "topBadgeText", "label": "Top Pill", "type": "text" },
+        { "name": "showBuiltInBadge", "label": "Built In Badge", "type": "select", "options": ["yes", "no"] },
+        { "name": "title", "label": "Headline", "type": "text" },
+        { "name": "subtitle", "label": "Subtitle", "type": "textarea" },
+        { "name": "collectEmail", "label": "Collect Email", "type": "select", "options": ["required", "optional", "off"] },
+        { "name": "emailLabel", "label": "Email Prompt", "type": "text" },
+        { "name": "emailPlaceholder", "label": "Email Input", "type": "text" },
+        {
+          "name": "followActions",
+          "label": "Follow Actions",
+          "type": "array",
+          "item_schema": {
+            "platform": "x | telegram | youtube | linkedin | instagram | discord | github | website",
+            "title": "string",
+            "subtitle": "string",
+            "url": "url",
+            "actionLabel": "string"
+          }
+        },
+        {
+          "name": "drops",
+          "label": "Drops & Files",
+          "type": "array",
+          "item_schema": {
+            "title": "string",
+            "pinned": "yes | no",
+            "badgeText": "string",
+            "keywords": "comma-separated keywords",
+            "postUrl": "social post URL (X, LinkedIn, Instagram, YouTube)",
+            "previewEyebrow": "string",
+            "previewImageUrl": "image/video/YouTube URL",
+            "thumbnailUrl": "card thumbnail URL",
+            "previewCaption": "string",
+            "description": "string",
+            "downloads": [{ "title": "string", "subtitle": "string", "url": "url", "variant": "primary | secondary" }],
+            "insideHeading": "string",
+            "files": [{ "name": "string", "description": "string", "url": "url" }],
+            "howToHeading": "string",
+            "howToSteps": [{ "text": "string" }],
+            "promptFilename": "string",
+            "installPrompt": "string",
+            "optionalPacksHeading": "string",
+            "optionalPacks": [{ "title": "string", "subtitle": "string", "url": "url" }]
+          }
+        },
+        { "name": "footerNote", "label": "Footer Note", "type": "text" },
+        { "name": "bgColor", "label": "Background", "type": "color" },
+        { "name": "bgImageUrl", "label": "Bg Image", "type": "image" },
+        { "name": "cardBgColor", "label": "Card Fill", "type": "color" },
+        { "name": "accentColor", "label": "Accent Color", "type": "color" }
+      ],
+      "default_data": {
+        "type": "skill_drop",
+        "creatorName": "creator",
+        "creatorHandle": "@creator",
+        "topBadgeText": "FREE DROPS",
+        "showBuiltInBadge": "yes",
+        "collectEmail": "required",
+        "title": "Which skill do you want?",
+        "subtitle": "Paste the link to my X post, or type the keyword from it, to unlock its exact skill file, prompts, and setup.",
+        "followActions": [
+          {
+            "platform": "x",
+            "title": "Follow @creator on X",
+            "subtitle": "So you catch the next drop",
+            "url": "https://x.com",
+            "actionLabel": "OPEN ↗"
+          }
+        ],
+        "drops": [
+          {
+            "title": "The map explainer kit",
+            "pinned": "yes",
+            "badgeText": "FREE KIT",
+            "keywords": "map, explainer, shortcut",
+            "postUrl": "",
+            "previewEyebrow": "WHAT IT MAKES",
+            "previewCaption": "The world's shortcut",
+            "description": "Download the full kit, prompts, and setup files.",
+            "downloads": [{ "title": "Download kit.zip", "subtitle": "Full bundle", "url": "https://example.com/kit.zip", "variant": "primary" }],
+            "insideHeading": "WHAT'S INSIDE",
+            "files": [{ "name": "SKILL.md", "description": "Core prompt instructions", "url": "" }],
+            "howToHeading": "HOW TO USE",
+            "howToSteps": [{ "text": "Download the kit and follow the prompt." }],
+            "promptFilename": "INSTALL PROMPT",
+            "installPrompt": "Install this skill and run the workflow."
+          }
+        ],
+        "bgColor": "var(--surface-1)",
+        "cardBgColor": "var(--surface-2)"
+      },
+      "rules": [
+        "Set collectEmail to 'required', 'optional', or 'off'. Setting followActions to [] skips social follow buttons cleanly.",
+        "Each drop matches either postUrl (X, LinkedIn, Instagram, YouTube) or comma-separated keywords."
+      ]
+    },
+    {
+      "type": "drops_showcase",
+      "name": "Drops & Files (Full)",
+      "theme": "classic",
+      "category": "Lead Capture",
+      "description": "Full-width creator drops directory with top follow CTA, post URL / keyword search, pinned featured banner, locked list when email is required, and bottom-to-top popup sheet",
+      "ai_summary": "Full-width drops & files directory reusing the Drops & Files schema: displays creator bar with top follow pill, open-canvas search bar, pinned dark featured card, and clickable list cards that open in a bottom-to-top popup sheet.",
+      "when_to_use": "Use as a full-page creator resource hub featuring one pinned drop plus a browsable catalog.",
+      "aliases": [
+        "dropsShowcase",
+        "skill_drop_full",
+        "skillDropFull"
+      ],
+      "schema": [
+        { "name": "creatorName", "label": "Display Name", "type": "text" },
+        { "name": "creatorHandle", "label": "Handle", "type": "text" },
+        { "name": "creatorAvatarUrl", "label": "Avatar", "type": "image" },
+        { "name": "topBadgeText", "label": "Top Badge", "type": "text" },
+        { "name": "browseLabel", "label": "Browse Divider", "type": "text" },
+        { "name": "pinnedCtaLabel", "label": "Pinned CTA", "type": "text" },
+        { "name": "showBuiltInBadge", "label": "Built In Badge", "type": "select", "options": ["yes", "no"] },
+        { "name": "title", "label": "Headline", "type": "text" },
+        { "name": "subtitle", "label": "Subtitle", "type": "textarea" },
+        { "name": "collectEmail", "label": "Collect Email", "type": "select", "options": ["required", "optional", "off"] },
+        { "name": "followActions", "label": "Follow Actions", "type": "array" },
+        { "name": "drops", "label": "Drops & Files", "type": "array" },
+        { "name": "bgColor", "label": "Background", "type": "color" },
+        { "name": "bgImageUrl", "label": "Bg Image", "type": "image" },
+        { "name": "cardBgColor", "label": "Card Fill", "type": "color" }
+      ],
+      "default_data": {
+        "type": "drops_showcase",
+        "creatorName": "creator",
+        "creatorHandle": "@creator",
+        "topBadgeText": "FREE DROPS",
+        "browseLabel": "Or browse all free drops",
+        "pinnedCtaLabel": "Open drop →",
+        "showBuiltInBadge": "yes",
+        "collectEmail": "required",
+        "title": "Which skill do you want?",
+        "subtitle": "Paste the link to my X post, or type the keyword from it, to unlock its exact skill file, prompts, and setup.",
+        "followActions": [
+          {
+            "platform": "x",
+            "title": "Follow @creator on X",
+            "subtitle": "So you catch the next drop",
+            "url": "https://x.com",
+            "actionLabel": "OPEN ↗"
+          }
+        ],
+        "drops": [
+          {
+            "title": "The map explainer kit",
+            "pinned": "yes",
+            "badgeText": "FREE KIT",
+            "keywords": "map, explainer, shortcut",
+            "postUrl": "",
+            "previewEyebrow": "WHAT IT MAKES",
+            "previewCaption": "The world's shortcut",
+            "description": "Download the full kit, prompts, and setup files.",
+            "downloads": [{ "title": "Download kit.zip", "subtitle": "Full bundle", "url": "https://example.com/kit.zip", "variant": "primary" }],
+            "insideHeading": "WHAT'S INSIDE",
+            "files": [{ "name": "SKILL.md", "description": "Core prompt instructions", "url": "" }],
+            "howToHeading": "HOW TO USE",
+            "howToSteps": [{ "text": "Download the kit and follow the prompt." }]
+          }
+        ],
+        "bgColor": "var(--surface-1)",
+        "cardBgColor": "var(--surface-2)"
+      },
+      "rules": [
+        "Set drop.pinned='yes' on one drop to display it as the hero featured banner above the list.",
+        "Reuses the exact same `drops` and `followActions` item schema as `skill_drop`."
+      ]
+    },
+    {
+      "type": "chat_drop",
+      "name": "Chat Drop",
+      "theme": "classic",
+      "category": "Lead Capture",
+      "description": "Conversational chat-bubble email gate with ?resource= routing, top-down birthday sparkle confetti on unlock, and shareable resource links",
+      "ai_summary": "Chat-style resource unlocker: resolves `?resource=<slug>` query param to show matching message bubble and image, captures subscriber email with birthday confetti/sparkles, and reveals the email reply + underlined resource access link.",
+      "when_to_use": "Use for video/podcast/social CTAs like `domain.ai/drops?resource=best-hermes-use-cases` where visitors enter their email in a chat thread to get instant access.",
+      "aliases": [
+        "chatDrop",
+        "chat_gate",
+        "chatGate"
+      ],
+      "schema": [
+        { "name": "brandEmoji", "label": "Icon / Emoji", "type": "text" },
+        { "name": "brandLogoUrl", "label": "Logo Image", "type": "image" },
+        { "name": "brandTitle", "label": "Title", "type": "text" },
+        { "name": "brandSubtitle", "label": "Subtitle", "type": "textarea" },
+        { "name": "emailPrompt", "label": "Email Prompt", "type": "text" },
+        { "name": "emailPlaceholder", "label": "Placeholder", "type": "text" },
+        { "name": "ctaText", "label": "Button Text", "type": "text" },
+        { "name": "disclaimerText", "label": "Disclaimer", "type": "textarea" },
+        { "name": "shareBaseUrl", "label": "Page URL", "type": "text" },
+        { "name": "showBuiltInBadge", "label": "Built-in Badge", "type": "select", "options": ["yes", "no"] },
+        {
+          "name": "resources",
+          "label": "Drops / Resources",
+          "type": "array",
+          "item_schema": {
+            "slug": "url-slug (e.g. best-hermes-use-cases)",
+            "postUrl": "social/video post URL to match (optional)",
+            "title": "string",
+            "message": "string",
+            "imageUrl": "image/YouTube URL",
+            "linkLabel": "string",
+            "linkUrl": "url",
+            "emailPromptOverride": "string (optional)"
+          }
+        },
+        { "name": "bgColor", "label": "Background", "type": "color" },
+        { "name": "cardBgColor", "label": "Card Fill", "type": "color" },
+        { "name": "bubbleBgColor", "label": "Bubble Fill", "type": "color" },
+        { "name": "buttonBgColor", "label": "Button Fill", "type": "color" }
+      ],
+      "default_data": {
+        "type": "chat_drop",
+        "brandEmoji": "🧨",
+        "brandTitle": "The Next New Thing",
+        "brandSubtitle": "The Podcast for AI Creators",
+        "emailPrompt": "Enter your best email and I'll send over a copy right away.",
+        "emailPlaceholder": "Enter your email",
+        "ctaText": "Get access →",
+        "disclaimerText": "Of course, you'll also get my newsletter. You can unsubscribe anytime.",
+        "showBuiltInBadge": "yes",
+        "resources": [
+          {
+            "slug": "best-hermes-use-cases",
+            "postUrl": "",
+            "title": "Best Hermes Use Cases",
+            "message": "You must've seen my video. See the Hermes use cases we talked about below.",
+            "imageUrl": "",
+            "linkLabel": "Click here for the use cases",
+            "linkUrl": "https://example.com/use-cases"
+          }
+        ],
+        "bgColor": "var(--surface-1)",
+        "cardBgColor": "var(--surface-2)"
+      },
+      "rules": [
+        "Set a unique kebab-case `slug` on each entry in `resources` so `?resource=<slug>` routes visitors directly to that bubble."
+      ]
+    },
+    {
+      "type": "resource_vault",
+      "name": "Resource Vault",
+      "theme": "classic",
+      "category": "Lead Capture",
+      "description": "1-email unlock vault with locked 2-column or 1-column resource grid, bottom CTA, and concierge popup that asks source + matches video/post URL or skips to browse",
+      "ai_summary": "Full-page Resource Vault: one email unlocks all locked resource cards (supports 2-column or 1-column list view) and opens an interactive concierge chat popup that asks attribution, matches YouTube/post URLs or keywords to jump straight to that resource, or lets the visitor opt out to browse.",
+      "when_to_use": "Use for creator resource hubs where 1 email unlocks 10+ playbooks/videos with a conversational post/video finder popup.",
+      "aliases": [
+        "resourceVault",
+        "vault"
+      ],
+      "schema": [
+        { "name": "eyebrow", "label": "Eyebrow", "type": "text" },
+        { "name": "title", "label": "Headline", "type": "text" },
+        { "name": "subtitle", "label": "Subtitle", "type": "textarea" },
+        { "name": "emailPrompt", "label": "Email Prompt", "type": "text" },
+        { "name": "emailPlaceholder", "label": "Email Placeholder", "type": "text" },
+        { "name": "unlockButtonText", "label": "Unlock Button", "type": "text" },
+        { "name": "listLayout", "label": "List View", "type": "select", "options": ["2col", "1col"] },
+        { "name": "bottomTitle", "label": "Bottom Heading", "type": "text" },
+        { "name": "bottomSubtitle", "label": "Bottom Subtitle", "type": "textarea" },
+        { "name": "bottomCtaText", "label": "Bottom CTA", "type": "text" },
+        { "name": "askAttribution", "label": "Ask Where Found", "type": "select", "options": ["yes", "no"] },
+        { "name": "attributionQuestion", "label": "Source Question", "type": "textarea" },
+        { "name": "attributionOptions", "label": "Source Options", "type": "textarea" },
+        { "name": "finderQuestion", "label": "Finder Question", "type": "text" },
+        { "name": "showBuiltInBadge", "label": "Built-in Badge", "type": "select", "options": ["yes", "no"] },
+        {
+          "name": "resources",
+          "label": "Vault Resources",
+          "type": "array",
+          "item_schema": {
+            "slug": "url-slug (for ?resource= routing)",
+            "badgeText": "RESOURCE | PLAYBOOK",
+            "title": "string",
+            "description": "string",
+            "thumbnailUrl": "16:9 image URL (auto-fetches YouTube thumbnail if videoUrl is YouTube)",
+            "videoUrl": "YouTube or post URL for finder matching",
+            "keywords": "comma-separated keywords",
+            "resourceUrl": "unlocked destination URL",
+            "ctaLabel": "string"
+          }
+        },
+        { "name": "bgColor", "label": "Background", "type": "color" },
+        { "name": "cardBgColor", "label": "Card Surface", "type": "color" },
+        { "name": "buttonBgColor", "label": "Button Fill", "type": "color" }
+      ],
+      "default_data": {
+        "type": "resource_vault",
+        "eyebrow": "THE NEXT NEW THING",
+        "title": "Resource Vault",
+        "subtitle": "Every playbook, SOP, tool, and research piece we've ever given away — all in one place.",
+        "unlockButtonText": "Unlock →",
+        "listLayout": "2col",
+        "bottomTitle": "Ready to unlock everything?",
+        "bottomCtaText": "Enter your email ↑",
+        "askAttribution": "yes",
+        "showBuiltInBadge": "yes",
+        "resources": [
+          {
+            "slug": "top-github-repos-dec-11",
+            "badgeText": "RESOURCE",
+            "title": "Top GitHub Repos of the Week",
+            "description": "Drop your email below to see what we talked about.",
+            "videoUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "keywords": "github, repos, open source",
+            "resourceUrl": "https://example.com/repos",
+            "ctaLabel": "View Resource ↗"
+          }
+        ],
+        "bgColor": "var(--surface-1)",
+        "cardBgColor": "var(--surface-2)"
+      },
+      "rules": [
+        "Set `listLayout` to `'2col'` (grid) or `'1col'` (horizontal media row).",
+        "If `videoUrl` is a YouTube link and `thumbnailUrl` is empty, the 16:9 YouTube thumbnail is derived automatically."
+      ]
+    },
+    {
       "type": "custom",
       "name": "Custom User Component",
       "theme": "custom",

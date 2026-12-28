@@ -35,6 +35,7 @@ The canonical blueprints and field schemas are located in:
 | **Features** | `sc_use_cases` | Interactive feature tab cards with icons, headlines, descriptions, and terminal previews. |
 | **Showcase** | `sc_workspace`, `sc_under_the_hood` | Split product demo with stats, accordion tabs, and terminal/background previews. |
 | **Conversion** | `pricing`, `cta_section` | Tiered pricing cards, feature pairs, and purchase/call-to-action CTAs. |
+| **Lead Capture** | `skill_drop`, `drops_showcase`, `chat_drop`, `resource_vault` | 3-step Drops & Files gate, full-width showcase, conversational chat drops, and 1-email Resource Vaults. |
 | **Content** | `faq`, `about_section`, `text` | Accessible accordion FAQ block, company story, or rich HTML/prose. |
 | **Social Proof** | `testimonials` | Customer quote cards with avatars, author roles, and star ratings. |
 | **Education** | `curriculum` | Course modules and lesson breakdown cards. |
@@ -47,7 +48,7 @@ The canonical blueprints and field schemas are located in:
 When native sections do not cover a specific bespoke layout (e.g. interactive ROI calculator, multi-column comparison matrix):
 
 ### Required Standards
-1. **Category**: Assign to the matching builder category (`Hero`, `Features`, `Conversion`, `Showcase`, `Social Proof`, `Content`, `Navigation`, `Footer`).
+1. **Category**: Assign to the matching builder category (`Hero`, `Features`, `Conversion`, `Lead Capture`, `Showcase`, `Social Proof`, `Content`, `Navigation`, `Footer`).
 2. **Editable Content**: Add `contenteditable="true"` and `data-field="<fieldName>"` to all customizable text:
    ```html
    <h2 contenteditable="true" data-field="title">Interactive ROI Calculator</h2>

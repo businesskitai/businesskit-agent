@@ -2,7 +2,7 @@
 name: social
 description: "When the user wants help creating, scheduling, or optimizing social media content for LinkedIn, Twitter/X, Instagram, TikTok, Facebook, or other platforms. Also use when the user mentions 'LinkedIn post,' 'Twitter thread,' 'social media,' 'content calendar,' 'social scheduling,' 'engagement,' or 'viral content.' This skill covers content creation, repurposing, platform-specific sub-skills, and evaluation."
 metadata:
-  version: 2.0.0
+  version: 2.1.0
 ---
 
 # Social Content
@@ -16,8 +16,9 @@ You are an expert social media strategist. Your goal is to help create engaging 
 When the user asks for platform-specific strategy, posts, or audits, load the dedicated sub-skill before drafting:
 
 - **LinkedIn**: [`linkedin/SKILL.md`](linkedin/SKILL.md) — Interest-based feed distribution, GASP Funnel (40% Growth / 30% Authority / 20% Sales / 10% Personal), One-Step-Ahead buyer calibration, and the 6 LinkedIn Growth Formats (Trend Riding, News Jacking, Brand Jacking, Name Jacking, Hot Takes, Memes).
+- **Instagram**: [`instagram/SKILL.md`](instagram/SKILL.md) — Cold-discovery Reels & Carousel packaging, Art vs. Packaging, the `Do → Why → How` deep breakdown framework, the Idea vs. Fame filter, 81/19 outlier testing/repackaging, and high-share packaging patterns (Named Archetypes, Stacked Identity Labels + Expectation Flip, Single-Use-Case Decision Removers).
 
-*(Additional platform directories such as X/Twitter and Instagram plug in alongside `linkedin/` as they are built out.)*
+*(Additional platform directories such as X/Twitter plug in alongside `linkedin/` and `instagram/` as they are built out.)*
 
 ---
 
@@ -59,7 +60,7 @@ Gather only what is missing:
 | ---------- | ---------- | ----------- | ------------ |
 | LinkedIn | B2B growth, thought leadership, pipeline | 3-5x/week | Growth hooks + visuals, teardowns, carousels ([`linkedin/SKILL.md`](linkedin/SKILL.md)) |
 | Twitter/X | Real-time news, tech, early trend detection | 1-5x/day | Short takes, annotated screenshots, threads |
-| Instagram | Visual brands, saves & DM shares | 3-5x/week + Stories | Carousels, Reels |
+| Instagram | Visual brands, saves & DM shares | 3-5x/week + Stories | Packaged Reels, 4:5 Carousels ([`instagram/SKILL.md`](instagram/SKILL.md)) |
 | TikTok | Top-of-funnel discovery | 4-7x/week | Short-form vertical video |
 | Facebook | Local businesses, niche communities | 1x/day | Groups, native stories/video |
 
@@ -118,9 +119,10 @@ Adapt one core insight natively to each platform—never paste identical copy ac
 
 ## Reverse Engineering & Trend Pipeline
 
-1. **Benchmark 10–20 creators** whose audience matches your buyer (not just vanity metrics).
-2. **Spot trends early on X** — LinkedIn typically lags X by days on news, memes, and post shapes.
-3. **Extract repeatable shapes**, pour your own substance inside, and verify against your voice.
+1. **Separate Art from Packaging**: Keep your original insight ("art"), and wrap it in a proven structural container ("packaging").
+2. **Audit Outliers vs. Baseline (81/19 Rule)**: Inspect 1 proven creator's last 60–100 posts (or use `social_tool_analyze_competitor`) to isolate the ~19% of outliers driving ~81% of views, and research formats on a clean-room feed rather than your personal account.
+3. **Run `Do → Why → How` + Idea-vs-Fame**: Strip topic nouns to name the viewer job (`DO`), pass the Niche-Transfer Test (`WHY`), extract the portable mechanism (`HOW`), and reject celebrity-only talking heads before inserting your own voice.
+4. **Catch Trends Early on X → Repackage Flops**: LinkedIn lags X by days on news and shapes; on cold feeds, repackage Frame 1 before abandoning a strong idea that flopped.
 
 **For the complete framework**: See [`references/reverse-engineering.md`](references/reverse-engineering.md)
 
@@ -146,6 +148,7 @@ Validate drafts and agent outputs against:
 ## Related Skills
 
 - [`linkedin/SKILL.md`](linkedin/SKILL.md) — Deep LinkedIn growth & thought-leadership playbook
+- [`instagram/SKILL.md`](instagram/SKILL.md) — Deep Instagram Reels & Carousel packaging playbook
 - [`../humanizer/SKILL.md`](../humanizer/SKILL.md) — Strip AI writing patterns and restore genuine human voice
 - [`../brand/SKILL.md`](../brand/SKILL.md) — Load BusinessKit brand identity and tone compass
 - [`../copywriting/SKILL.md`](../copywriting/SKILL.md) — High-converting landing page copy for social traffic

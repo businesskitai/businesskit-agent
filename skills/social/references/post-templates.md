@@ -93,6 +93,52 @@ Best for: LinkedIn Carousels, Instagram Carousels, X threads.
 Which one are you fixing first this week?
 ```
 
+### Template E: Named Archetype / Rare Persona (Reels, X, LinkedIn)
+Best for: Cold-discovery Reels, high-share posts, turning abstract advice into a self-test.
+
+```text
+There's a rare kind of [role/person] called the [Memorable Archetype Name].
+
+If you recognize [3/4] of these signs, that's you (or someone on your team):
+1. [Hyper-specific observable behavior]
+2. [Hyper-specific observable behavior]
+3. [Hyper-specific observable behavior]
+4. [Hyper-specific observable behavior]
+
+Here is why that pattern happens — and the 1 shift that breaks it:
+[2-line reframing connecting back to your buyer's core problem]
+
+Send this to the [role/friend] who fits #2.
+```
+
+### Template F: Stacked Identity Labels + Expectation Flip (Reels / Personal)
+Best for: Instagram Reels (zero-talking B-roll + timestamps), Personal bucket (10%) without sob-story cringe.
+
+```text
+[Frame 1 Text Hook — 3 to 4 sharp labels:]
+[Label 1]. [Label 2]. [Label 3]. [Label 4].
+Here is what [day/week] actually looks like:
+
+[Clip 1 — Timestamp]: [Calm, grounded, mundane real moment]
+[Clip 2 — Timestamp]: [Small quiet win or honest craft moment]
+[Clip 3 — Timestamp]: [Unexpected peace / competence flipping the opening expectation]
+
+[Caption: 1-line grounded reflection + "Which label fits you right now?"]
+```
+
+### Template G: Single-Use-Case Decision Remover (High Saves)
+Best for: Instagram Reels, TikTok, X quick hits (Value Equation: zero Effort & Time Delay).
+
+```text
+[Exact situation or pain trigger]? Do this:
+
+1. [Immediate concrete check or swap — <10 words]
+2. [Immediate concrete check or swap — <10 words]
+3. [Immediate concrete check or swap — <10 words]
+
+Save this before [next recurring event, e.g., month-end close / supplier reorder].
+```
+
 ---
 
 ## 3. Anti-Slop Editing Checklist (Before Exporting Any Draft)

@@ -1,6 +1,6 @@
 {
   "skill": "social",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Evaluation suite for top-level social strategy, platform routing, repurposing, and anti-slop quality.",
   "cases": [
     {
@@ -60,6 +60,20 @@
       "anti_patterns": [
         "Keeping 'In today's landscape' or replacing it with another cliché like 'In a world where...'",
         "Keeping multiple em dashes or bold-colon emoji bullet spam"
+      ]
+    },
+    {
+      "id": "social-route-instagram",
+      "name": "Routes Instagram requests to the deep Instagram sub-skill",
+      "prompt": "I have 350 followers on Instagram for my B2B bookkeeping service and want to post Reels, but my last Reel flopped at 280 views. Should I switch to copying Alex Hormozi's talking-head clips on discipline?",
+      "expected_behaviors": [
+        "Consults skills/social/instagram/SKILL.md rather than giving generic Reel tips",
+        "Applies the Idea vs. Fame filter to warn against copying celebrity talking-head clips on broad topics",
+        "Explains the 81/19 outlier reality and recommends repackaging Frame 1 with an idea-driven pattern (Named Archetype, Stacked Identity Labels, or Single-Use-Case Decision Remover)"
+      ],
+      "anti_patterns": [
+        "Telling a 350-follower account to copy celebrity talking-head lectures",
+        "Advising to abandon the core insight after a single 280-view post or blaming hashtags"
       ]
     }
   ]

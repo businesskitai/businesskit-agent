@@ -26,7 +26,8 @@ Create a bespoke custom HTML/CSS component block saved in `user_components` for 
 Every component MUST belong to one of the Visual Page Builder modal categories:
 - `Hero` — Intro banners, headlines, top CTA
 - `Features` — Feature lists, benefit grids, tabbed cards
-- `Conversion` — Pricing tables, purchase cards, email capture, CTA banners
+- `Conversion` — Pricing tables, purchase cards, CTA banners
+- `Lead Capture` — Interactive drop gates, chat drops, 1-email resource vaults, email opt-in flows
 - `Showcase` — Product demos, split terminal views, screenshot galleries
 - `Social Proof` — Customer testimonials, logo bars, reviews, rating badges
 - `Content` — Accordion FAQs, text blocks, team bios
@@ -54,6 +55,7 @@ Examine how native components structure their responsive layout, CSS variables, 
     <button data-field="primaryBtnText" data-element-type="button">Get Started</button>
   </a>
   ```
+- **Native Submission Forms**: When building any component that collects user submissions (contact, waitlist, lead capture, feedback, application), include a `<form>` with named `<input>` / `<textarea>` / `<select>` fields (or pass `form_id` / `form_questions`). `component_create` automatically creates and publishes a backing native `forms` + `questions` record first and wires `data-bk-form-id`, `data-bk-form-slug`, and `action="/api/forms/<slug>/submit"` so responses go straight into BusinessKit Forms & analytics.
 
 ### Step 4: Write Scoped CSS
 - Prefix ALL selectors with a unique root class (e.g. `.comp-roi-custom`):

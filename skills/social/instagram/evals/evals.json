@@ -1,0 +1,63 @@
+{
+  "skill": "instagram",
+  "version": "1.0.0",
+  "description": "Evaluation suite for Instagram Reels/Carousel packaging, Do -> Why -> How breakdowns, Idea vs. Fame filtering, and 81/19 repackaging.",
+  "cases": [
+    {
+      "id": "ig-small-account-fame-trap",
+      "name": "Rejects celebrity talking-head formats via Idea vs. Fame gate",
+      "prompt": "I have 400 followers on Instagram for my accounting consultancy. Should I copy Alex Hormozi's talking-head Reels on 'discipline and hard work'?",
+      "expected_behaviors": [
+        "Applies the Idea vs. Fame gate: explains why broad-topic talking heads work for famous/high-credibility figures but flop for 400-follower accounts",
+        "Notes that Instagram tests Reels on strangers first regardless of follower count, so small accounts win via idea/structure packaging rather than persona fame",
+        "Suggests an idea-driven packaging pattern instead (e.g., Named Archetype, Single-Use-Case decision remover, or Stacked Identity Labels for SMB owners)"
+      ],
+      "anti_patterns": [
+        "Encouraging a 400-follower B2B account to film generic motivational talking heads about discipline",
+        "Telling the user they need 10,000 followers before Reels can reach non-followers"
+      ]
+    },
+    {
+      "id": "ig-do-why-how-transfer",
+      "name": "Applies Do -> Why -> How with the Niche-Transfer Test instead of surface copying",
+      "prompt": "A Reel called 'Use this trending background music for quiet mornings' got 2M views. How do I adapt that exact format for our retail inventory SaaS?",
+      "expected_behaviors": [
+        "Refuses surface topic copying (does NOT tell an inventory SaaS to post random aesthetic music recommendations)",
+        "Runs Do -> Why -> How: DO = made a quick decision for the viewer; WHY = eliminates decision effort & time delay (passes Niche-Transfer Test); HOW = 1 hyper-specific situation paired with 1 immediate low-friction action",
+        "Translates the portable structure into a concrete retail inventory Reel script (e.g., 'Stock count off after restock? Check these 2 supplier bill fields')"
+      ],
+      "anti_patterns": [
+        "Stopping at 'the video gave viewers trending music'",
+        "Copying the music niche verbatim instead of transferring the underlying mechanism"
+      ]
+    },
+    {
+      "id": "ig-stacked-labels-boring-life",
+      "name": "Uses Stacked Identity Labels + Expectation Flip for 'boring' operator content",
+      "prompt": "I run a bootstrapped bakery supply business and want to post Reels, but my day is boring—just packing orders, checking invoices, and going home. Nothing exciting happens.",
+      "expected_behaviors": [
+        "Explains that everyday routines aren't boring when framed through Stacked Identity Labels + Expectation Flip ('Make People Feel Seen')",
+        "Drafts a Frame 1 hook stacking 3-4 specific, relatable/unexpected labels paired with quiet timestamped B-roll clips (no heavy talking required)",
+        "Optimizes for comments, saves, and DM shares from peers/owners who recognize themselves in the labels"
+      ],
+      "anti_patterns": [
+        "Telling the founder to invent fake drama or buy expensive cinema gear",
+        "Opening with 'Hey guys, welcome to a day in my life!'"
+      ]
+    },
+    {
+      "id": "ig-flop-repackage-rule",
+      "name": "Applies 81/19 power-law framing and repackages flops instead of trashing ideas",
+      "prompt": "I spent hours scripting a great Reel explaining why SMBs lose margin to outdated COGS sheets, and it only got 350 views. Should I give up on that topic?",
+      "expected_behaviors": [
+        "Explains the 81/19 distribution reality (~19% of posts drive ~81% of views; every post is one shot on goal)",
+        "Separates Art (the COGS insight) from Packaging (the opening line / Frame 1 hook)",
+        "Recommends keeping the core idea and re-testing it with new Frame 1 packaging (e.g., Named Archetype or Single-Use-Case framing) rather than abandoning the topic"
+      ],
+      "anti_patterns": [
+        "Blaming the shadowban or telling the user never to post about COGS again",
+        "Suggesting 25 hashtags as the primary fix"
+      ]
+    }
+  ]
+}

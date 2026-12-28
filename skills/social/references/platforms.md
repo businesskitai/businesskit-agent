@@ -4,6 +4,7 @@ Platform mechanics, algorithmic distribution signals, and formatting constraints
 
 > **Deep Platform Sub-Skills**:
 > - **LinkedIn**: Use [`../linkedin/SKILL.md`](../linkedin/SKILL.md) for the full GASP Funnel, One-Step-Ahead buyer calibration, and the 6 LinkedIn Growth Formats.
+> - **Instagram**: Use [`../instagram/SKILL.md`](../instagram/SKILL.md) for Art vs. Packaging, the `Do → Why → How` breakdown framework, the Idea vs. Fame filter, and Reel/Carousel packaging patterns.
 
 ---
 
@@ -34,13 +35,15 @@ Platform mechanics, algorithmic distribution signals, and formatting constraints
 
 ## 3. Instagram (Visual Storytelling & Save/Share Loops)
 
-- **Distribution Model**: Reels reach non-followers (discovery); Carousels and Stories nurture existing followers (trust + DMs).
-- **Primary Signal**: DM shares ("sends per reach"), saves, and 3-second Reel retention.
+- **Distribution Model**: Reels are tested on **strangers first** regardless of follower count (cold discovery); Carousels and Stories nurture existing followers (trust + DMs).
+- **Primary Signal**: DM shares ("sends per reach"), saves, and 3-second Reel hold / completion rate.
 - **Best Cadence**: 3–5 Reels or Carousels/week + daily Stories for behind-the-scenes and offers.
 - **Formatting Rules**:
-  - Carousels: Slide 1 is a bold 4–7 word visual hook; 1 idea per slide; final slide is a clear save/DM CTA.
-  - Reels: Visual pattern-interrupt in the first 1.5 seconds + on-screen text hook (many watch muted).
+  - **Reels**: Package via `Do → Why → How` and pass the Idea-vs-Fame gate (avoid broad celebrity-style talking heads on small accounts). Lead with a muted-first Frame 1 text hook (Named Archetype, Stacked Identity Labels + Expectation Flip, or Single-Use-Case trigger).
+  - **Carousels**: Slide 1 is a bold 4–7 word visual hook; 1 idea per slide; final slide is a clear save/DM CTA.
   - Captions reinforce context and keyword search rather than repeating slide text verbatim.
+  - **Repackaging Rule**: Roughly 19% of posts drive 81% of reach—if a strong idea flops, keep the idea and repackage Frame 1 rather than abandoning it.
+- **Full Playbook**: Read [`../instagram/SKILL.md`](../instagram/SKILL.md).
 
 ---
 

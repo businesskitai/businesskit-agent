@@ -28,6 +28,7 @@ Assemble the page using native modular section types that fit the page purpose:
 - **Features / Benefits**: `sc_use_cases` — Interactive tabbed showcase highlighting capabilities.
 - **Showcase / Proof**: `sc_workspace` or `sc_under_the_hood` — Split interactive terminal/preview with stats and overview.
 - **Pricing / Conversion**: `pricing` or `cta_section` — Tiered price cards with feature pairs and conversion buttons.
+- **Lead Capture / Drops / Vaults**: `skill_drop` (3-step Drops & Files gate), `drops_showcase` (Full-width Drops & Files showcase), `chat_drop` (Conversational chat-bubble drop with `?resource=` routing), or `resource_vault` (1-email Resource Vault with `2col`/`1col` view + concierge video finder).
 - **Content / FAQ**: `faq`, `about_section`, or `text` — Accordion FAQ block, about story, or rich HTML text block.
 - **Footer**: `sc_footer` — Multi-column site footer with navigation links, status badge, and copyright.
 

@@ -14234,7 +14234,7 @@ async function startServer(argv = process.argv.slice(2)) {
   const server = new Server(
     {
       name: "io.github.businesskitai/agent",
-      version: "1.0.11"
+      version: "1.0.12"
     },
     {
       capabilities: {
