@@ -18,6 +18,7 @@ import { resolveProfileFlag } from '../src/server.js';
 import { handleAutomationFetch } from '../../businesskit-web/src/automation/routes.js';
 import {
   contentUpdatePublishes,
+  pagePublishPublishes,
   requiresApprovalBeforeAction,
 } from '../../businesskit-web/src/automation/actions.js';
 import { requiresBotApproval } from '../../businesskit-web/src/automation/bot-tools.js';
@@ -509,6 +510,11 @@ test('unattended runs require approval for content_delete, collection_delete, an
   }
 
   // 5. Worker /mcp queues awaiting_approval (never executes delete/publish directly)
+  assert.equal(pagePublishPublishes({}), true);
+  assert.equal(pagePublishPublishes({ published: true }), true);
+  assert.equal(pagePublishPublishes({ published: false }), false);
+  assert.equal(pagePublishPublishes({ publish: false }), false);
+
   const executedSql: string[] = [];
   const prevFetch = globalThis.fetch;
   globalThis.fetch = (async (_url: any, init: any) => {
@@ -531,6 +537,8 @@ test('unattended runs require approval for content_delete, collection_delete, an
       ['content_delete', { content_id_or_slug: 'post_1' }],
       ['collection_delete', { collection_id_or_slug: 'col_1' }],
       ['content_update', { content_id_or_slug: 'post_1', published: true }],
+      ['page_publish', { page_id_or_slug: 'pg_1' }],
+      ['page_publish', { page_id_or_slug: 'pg_1', published: true }],
     ] as const) {
       const rawBody = JSON.stringify({
         jsonrpc: '2.0',
@@ -568,7 +576,38 @@ test('unattended runs require approval for content_delete, collection_delete, an
       assert.equal(payload.tool, toolName);
     }
     assert.ok(executedSql.every((s) => s.includes('INSERT INTO agent_tasks')), 'Worker /mcp must only insert approval tasks');
-    assert.ok(executedSql.every((s) => !/DELETE FROM content|DELETE FROM collections|UPDATE content/i.test(s)));
+    assert.ok(executedSql.every((s) => !/DELETE FROM content|DELETE FROM collections|UPDATE content|UPDATE pages/i.test(s)));
+
+    // Unpublish (published: false) does NOT queue worker_mcp_approval
+    executedSql.length = 0;
+    const unpubBody = JSON.stringify({
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'page_publish', arguments: { page_id_or_slug: 'pg_1', published: false } },
+    });
+    const tsU = Math.floor(Date.now() / 1000);
+    const pqU = '/mcp?profile_id=p_real';
+    const sigU = await signPayload(secret, tsU, unpubBody, 'POST', pqU);
+    await handleAutomationFetch(
+      new Request(`https://worker.example${pqU}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-BK-Timestamp': String(tsU),
+          'X-BK-Signature': sigU,
+        },
+        body: unpubBody,
+      }),
+      {
+        AUTOMATION_SIGNING_SECRET: secret,
+        TURSO_DATABASE_URL: 'https://fake.turso.io',
+        TURSO_AUTH_TOKEN: 'fake_tok',
+        PROFILE_ID: 'p_real',
+      } as any,
+      { waitUntil: () => {} } as any,
+    );
+    assert.ok(executedSql.every((s) => !s.includes('worker_mcp_approval')), 'unpublish must not queue worker_mcp_approval');
   } finally {
     globalThis.fetch = prevFetch;
   }

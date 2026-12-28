@@ -23,6 +23,15 @@ const SEND_TOOLS = new Set([
 ]);
 
 const CLI_ONLY_TOOLS = new Set(['profile_list', 'profile_switch']);
+const APP_AND_REPO_ONLY_TOOLS = new Set([
+  'agent_bot_list',
+  'agent_bot_create',
+  'agent_bot_update',
+  'agent_bot_group_list',
+  'bot_context_get',
+  'session_history_lookup',
+  'bot_activity_list',
+]);
 
 function classifyRisk(name: string): 'read' | 'draft' | 'write' | 'send' {
   if (SEND_TOOLS.has(name)) return 'send';
@@ -44,6 +53,9 @@ function classifyRisk(name: string): 'read' | 'draft' | 'write' | 'send' {
     name === 'artifact_list' ||
     name === 'artifact_get' ||
     name === 'profile_list' ||
+    name === 'session_history_lookup' ||
+    name === 'bot_activity_list' ||
+    name === 'agent_bot_group_list' ||
     name === 'inbox_tool_find_thread' ||
     name === 'inbox_tool_extract_verification_code' ||
     name === 'inbox_tool_summarize_unread' ||
@@ -66,7 +78,11 @@ const payload = {
     domain: t.domain,
     description: t.description,
     risk: classifyRisk(t.name),
-    surfaces: CLI_ONLY_TOOLS.has(t.name) ? ['repo'] : ['app', 'repo', 'worker'],
+    surfaces: CLI_ONLY_TOOLS.has(t.name)
+      ? ['repo']
+      : APP_AND_REPO_ONLY_TOOLS.has(t.name)
+        ? ['app', 'repo']
+        : ['app', 'repo', 'worker'],
     input_schema: t.inputSchema,
   })),
 };

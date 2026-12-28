@@ -458,7 +458,7 @@ export const contentTools: ToolDefinition[] = [
     },
     handler: async (args, ctx: ToolContext) => {
       const title = optionalStr(args, ['title']);
-      const rawBody = optionalStr(args, ['body_html', 'content', 'body_or_brief', 'body']);
+      const rawBody = optionalStr(args, ['body_html', 'html', 'content', 'body_or_brief', 'body']);
       if (!title) throw new Error('Missing required field: title');
       if (!rawBody) throw new Error('Missing required field: body_html');
 
@@ -853,7 +853,7 @@ export const contentTools: ToolDefinition[] = [
 
       const newSlugRaw = optionalStr(args, ['slug']);
       const newSlug = newSlugRaw ? await ensureUniqueContentSlug(ctx.profileId, effCatId, newSlugRaw, existing.id) : null;
-      const rawBody = optionalStr(args, ['body_html', 'content', 'body_or_brief', 'body']);
+      const rawBody = optionalStr(args, ['body_html', 'html', 'content', 'body_or_brief', 'body']);
       const newBody = rawBody ? ensureHtmlBody(rawBody) : null;
       const [newWc, newRt] = newBody ? computeWordsAndTime(newBody) : [null, null];
 
