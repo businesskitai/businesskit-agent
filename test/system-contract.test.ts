@@ -16,6 +16,11 @@ import {
 import { dispatchTool } from '../src/tools/index.js';
 import { resolveProfileFlag } from '../src/server.js';
 import { handleAutomationFetch } from '../../businesskit-web/src/automation/routes.js';
+import {
+  contentUpdatePublishes,
+  requiresApprovalBeforeAction,
+} from '../../businesskit-web/src/automation/actions.js';
+import { requiresBotApproval } from '../../businesskit-web/src/automation/bot-tools.js';
 import { signPayload } from '../../businesskit-web/src/automation/auth.js';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -430,5 +435,141 @@ test('Worker /mcp returns 400 when profile_id is missing or unexpanded', async (
     const out = await callMcp(pq, envPid);
     assert.equal(out.status, 400, `expected 400 for ${pq} env=${String(envPid)}`);
     assert.match(String(out.json?.error?.message || ''), /profile_id/i);
+  }
+});
+
+test('unattended runs require approval for content_delete, collection_delete, and publishing content_update; /approve requires profileId', async () => {
+  // 1. contentUpdatePublishes helper
+  assert.equal(contentUpdatePublishes({ published: true }), true);
+  assert.equal(contentUpdatePublishes({ published: 1 }), true);
+  assert.equal(contentUpdatePublishes({ status: 'published' }), true);
+  assert.equal(contentUpdatePublishes({ status: 'publish' }), true);
+  assert.equal(contentUpdatePublishes({ published: false }), false);
+  assert.equal(contentUpdatePublishes({ status: 'draft' }), false);
+  assert.equal(contentUpdatePublishes({ title: 'Only editing copy' }), false);
+
+  // 2. Automations (even in auto mode with wildcard allowlist!)
+  const allowAll = { allowlist: ['*'] };
+  for (const mode of ['ask', 'auto', 'always_ask']) {
+    assert.equal(requiresApprovalBeforeAction('content_delete', { content_id_or_slug: 'x' }, mode, allowAll, false), true);
+    assert.equal(requiresApprovalBeforeAction('collection_delete', { collection_id_or_slug: 'c' }, mode, allowAll, false), true);
+    assert.equal(requiresApprovalBeforeAction('content_update', { content_id_or_slug: 'x', published: true }, mode, allowAll, false), true);
+    assert.equal(requiresApprovalBeforeAction('content_update', { content_id_or_slug: 'x', status: 'published' }, mode, allowAll, false), true);
+  }
+  assert.equal(requiresApprovalBeforeAction('content_update', { content_id_or_slug: 'x', title: 'Draft' }, 'ask', {}, false), false);
+  assert.equal(requiresApprovalBeforeAction('shop_create_new_bill', { items: [] }, 'ask', {}, false), false);
+
+  // 3. Bots (even in auto mode!)
+  for (const mode of ['ask', 'auto', 'always_ask']) {
+    assert.equal(requiresBotApproval(mode, 'content_delete', {}), true);
+    assert.equal(requiresBotApproval(mode, 'collection_delete', {}), true);
+    assert.equal(requiresBotApproval(mode, 'content_update', { published: true }), true);
+    assert.equal(requiresBotApproval(mode, 'content_update', { status: 'publish' }), true);
+  }
+  assert.equal(requiresBotApproval('ask', 'content_update', { title: 'Draft', published: false }), false);
+  assert.equal(requiresBotApproval('ask', 'shop_create_new_bill', {}), false);
+
+  // 4. Worker /approve returns 400 if profileId is missing or unexpanded
+  const secret = 'test_approve_secret';
+  const callApprove = async (bodyObj: Record<string, unknown>, envProfile?: string) => {
+    const rawBody = JSON.stringify(bodyObj);
+    const ts = Math.floor(Date.now() / 1000);
+    const sig = await signPayload(secret, ts, rawBody, 'POST', '/approve');
+    const req = new Request('https://worker.example/approve', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-BK-Timestamp': String(ts),
+        'X-BK-Signature': sig,
+      },
+      body: rawBody,
+    });
+    const res = await handleAutomationFetch(
+      req,
+      {
+        AUTOMATION_SIGNING_SECRET: secret,
+        AGENT_WORKFLOW: { get: async () => ({ sendEvent: async () => {} }) },
+        ...(envProfile !== undefined ? { PROFILE_ID: envProfile } : {}),
+      } as any,
+      { waitUntil: () => {} } as any,
+    );
+    assert.ok(res);
+    return { status: res.status, json: (await res.json()) as any };
+  };
+
+  for (const [body, envPid] of [
+    [{ instanceId: 'wf_1', approved: true }, undefined],
+    [{ instanceId: 'wf_1', approved: true, profileId: '' }, ''],
+    [{ instanceId: 'wf_1', approved: true, profileId: '${PROFILE_ID}' }, undefined],
+    [{ instanceId: 'wf_1', approved: true }, '{{PROFILE_ID}}'],
+  ] as const) {
+    const out = await callApprove(body, envPid);
+    assert.equal(out.status, 400, `expected 400 for body=${JSON.stringify(body)} env=${String(envPid)}`);
+    assert.match(String(out.json?.error || ''), /profileId/i);
+  }
+
+  // 5. Worker /mcp queues awaiting_approval (never executes delete/publish directly)
+  const executedSql: string[] = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: any, init: any) => {
+    const parsed = JSON.parse(String(init?.body || '{}'));
+    for (const r of parsed.requests || []) {
+      if (r.type === 'execute' && r.stmt?.sql) executedSql.push(String(r.stmt.sql));
+    }
+    return new Response(
+      JSON.stringify({
+        results: (parsed.requests || []).map(() => ({
+          type: 'ok',
+          response: { type: 'execute', result: { cols: [], rows: [], affected_row_count: 1 } },
+        })),
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as any;
+  try {
+    for (const [toolName, args] of [
+      ['content_delete', { content_id_or_slug: 'post_1' }],
+      ['collection_delete', { collection_id_or_slug: 'col_1' }],
+      ['content_update', { content_id_or_slug: 'post_1', published: true }],
+    ] as const) {
+      const rawBody = JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: toolName, arguments: args },
+      });
+      const ts = Math.floor(Date.now() / 1000);
+      const pathAndQuery = '/mcp?profile_id=p_real';
+      const sig = await signPayload(secret, ts, rawBody, 'POST', pathAndQuery);
+      const req = new Request(`https://worker.example${pathAndQuery}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-BK-Timestamp': String(ts),
+          'X-BK-Signature': sig,
+        },
+        body: rawBody,
+      });
+      const res = await handleAutomationFetch(
+        req,
+        {
+          AUTOMATION_SIGNING_SECRET: secret,
+          TURSO_DATABASE_URL: 'https://fake.turso.io',
+          TURSO_AUTH_TOKEN: 'fake_tok',
+          PROFILE_ID: 'p_real',
+        } as any,
+        { waitUntil: () => {} } as any,
+      );
+      assert.ok(res);
+      assert.equal(res.status, 200);
+      const json = (await res.json()) as any;
+      const payload = JSON.parse(json.result.content[0].text);
+      assert.equal(payload.status, 'awaiting_approval', `${toolName} must queue approval on Worker /mcp`);
+      assert.equal(payload.tool, toolName);
+    }
+    assert.ok(executedSql.every((s) => s.includes('INSERT INTO agent_tasks')), 'Worker /mcp must only insert approval tasks');
+    assert.ok(executedSql.every((s) => !/DELETE FROM content|DELETE FROM collections|UPDATE content/i.test(s)));
+  } finally {
+    globalThis.fetch = prevFetch;
   }
 });
