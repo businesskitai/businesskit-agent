@@ -849,7 +849,7 @@ var shopTools = [
   {
     name: "invoice_send",
     domain: "shop",
-    description: "Mark a sales invoice as issued and ready for customer dispatch. For recurring or scheduled work, call automation_create; do not schedule this yourself.",
+    description: "Mark a sales invoice as sent/issued in the database (does not email or send anything to the customer). For recurring or scheduled work, call automation_create; do not schedule this yourself.",
     inputSchema: {
       type: "object",
       properties: {
