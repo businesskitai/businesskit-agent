@@ -5,6 +5,7 @@ import { shopTools } from './shop.js';
 import { crmTools } from './crm.js';
 import { contentTools } from './content.js';
 import { pagesTools } from './pages.js';
+import { formsTools } from './forms.js';
 import { domainTools } from './domains.js';
 import { inboxTools } from './inbox.js';
 import { socialTools } from './social.js';
@@ -28,6 +29,7 @@ export const allTools: ToolDefinition[] = [
   ...crmTools,
   ...contentTools,
   ...pagesTools,
+  ...formsTools,
   ...domainTools,
   ...inboxTools,
   ...socialTools,
@@ -119,6 +121,9 @@ const WRITE_TOOLS = new Set([
   'agent_bot_update',
   'agent_command_create',
   'agent_command_update',
+  'form_create',
+  'form_update',
+  'form_submission_to_crm',
   'profile_switch',
   'system_repair_db',
   'system_deploy_site',

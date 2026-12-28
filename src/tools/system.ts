@@ -27,6 +27,7 @@ export const systemTools: ToolDefinition[] = [
           description: 'Multi-hub CMS content publishing (blog, docs, guides, notes, newsletter) with rich HTML',
         },
         { name: 'pages', description: 'Website pages, landing pages, site content, and publishing' },
+        { name: 'forms', description: 'Forms builder, questions, submissions, funnel & question analytics, and CRM lead sync' },
         { name: 'domains', description: 'Domain portfolio management, RDAP status, expiry tracking, and renewal reminders' },
         { name: 'inbox', description: 'Unified inbox — thread triage, labelling, reply drafting, scheduling, and archiving' },
         { name: 'social', description: 'Social media accounts, content repurposing, draft composer, inbox conversations, and analytics' },

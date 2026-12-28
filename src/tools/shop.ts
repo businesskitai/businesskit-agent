@@ -4,6 +4,110 @@
 import { execute, generateId, generateSku, query } from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
+function parseDateToTimestamp(raw?: unknown): number {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed) {
+      let m = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (m) {
+        return Math.floor(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 1000);
+      }
+      m = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/);
+      if (m) {
+        const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+        return Math.floor(Date.UTC(y, Number(m[2]) - 1, Number(m[1])) / 1000);
+      }
+      const normalized = trimmed.replace(/(\d+)(st|nd|rd|th)\b/gi, '$1');
+      const parsed = Date.parse(`${normalized} UTC`);
+      if (!Number.isNaN(parsed)) {
+        return Math.floor(parsed / 1000);
+      }
+    }
+  }
+  return Math.floor(Date.now() / 1000);
+}
+
+function normalizeSlugBase(name: string): string {
+  const cleaned = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return cleaned || 'item';
+}
+
+async function resolveOrCreateWarehouse(profileId: string, location?: string): Promise<{ id: string; name: string }> {
+  const trimmed = typeof location === 'string' ? location.trim() : '';
+  if (trimmed) {
+    const matched = await query<{ id: string; name: string }>(
+      'SELECT id, name FROM shop_warehouses WHERE profile_id = ? AND is_active = 1 AND (LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
+      [profileId, trimmed, `%${trimmed}%`]
+    );
+    if (matched.length > 0) return matched[0];
+
+    const warehouseId = generateId('wh');
+    await execute(
+      "INSERT INTO shop_warehouses (id, profile_id, name, warehouse_type, is_default, is_active) VALUES (?, ?, ?, 'store', 0, 1)",
+      [warehouseId, profileId, trimmed]
+    );
+    return { id: warehouseId, name: trimmed };
+  }
+
+  const defaults = await query<{ id: string; name: string }>(
+    'SELECT id, name FROM shop_warehouses WHERE profile_id = ? AND is_active = 1 ORDER BY is_default DESC, name ASC LIMIT 1',
+    [profileId]
+  );
+  if (defaults.length > 0) return defaults[0];
+
+  const warehouseId = generateId('wh');
+  await execute(
+    "INSERT INTO shop_warehouses (id, profile_id, name, warehouse_type, is_default, is_active) VALUES (?, ?, 'Main Warehouse', 'store', 1, 1)",
+    [warehouseId, profileId]
+  );
+  return { id: warehouseId, name: 'Main Warehouse' };
+}
+
+async function nextDocNumber(profileId: string, docType: string, prefix: string): Promise<string> {
+  const prefixWithDash = `${prefix}-`;
+  const rows = await query<{ max_num: number }>(
+    'SELECT COALESCE(MAX(CAST(SUBSTR(doc_number, ?) AS INTEGER)), 0) as max_num FROM shop_documents WHERE profile_id = ? AND doc_type = ? AND doc_number LIKE ?',
+    [prefixWithDash.length + 1, profileId, docType, `${prefixWithDash}%`]
+  );
+  const seq = Number(rows[0]?.max_num || 0) + 1;
+  return `${prefixWithDash}${String(seq).padStart(4, '0')}`;
+}
+
+async function getLedgerBalance(profileId: string, itemId: string, warehouseId: string): Promise<number> {
+  const rows = await query<{ bal: number }>(
+    'SELECT COALESCE(SUM(qty_in - qty_out), 0) as bal FROM shop_stock_ledger WHERE profile_id = ? AND item_id = ? AND warehouse_id = ?',
+    [profileId, itemId, warehouseId]
+  );
+  return Number(rows[0]?.bal || 0);
+}
+
+async function insertUniqueShopItem(opts: {
+  profileId: string;
+  name: string;
+  sku: string;
+  price: number;
+  costPrice: number;
+  mrp?: number;
+}): Promise<string> {
+  const itemId = generateId('item');
+  const baseSlug = `item-${normalizeSlugBase(opts.name)}`;
+  const existingSlug = await query<{ id: string }>(
+    'SELECT id FROM shop_items WHERE profile_id = ? AND slug = ? LIMIT 1',
+    [opts.profileId, baseSlug]
+  );
+  const slug = existingSlug.length > 0 ? `${baseSlug}-${itemId.slice(-6)}` : baseSlug;
+
+  await execute(
+    `INSERT INTO shop_items (id, profile_id, name, sku, slug, cost_price, price, default_mrp, track_inventory, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, strftime('%s','now'), strftime('%s','now'))`,
+    [itemId, opts.profileId, opts.name, opts.sku, slug, opts.costPrice, opts.price, opts.mrp || 0]
+  );
+  return itemId;
+}
+
 export const shopTools: ToolDefinition[] = [
   {
     name: 'inventory_receive_purchase_invoice',
@@ -148,29 +252,12 @@ export const shopTools: ToolDefinition[] = [
       }
 
       // 2. Resolve warehouse
-      let warehouseId: string;
-      const locName = location || 'Main Warehouse';
-      const existingWarehouses = await query<{ id: string }>(
-        'SELECT id FROM shop_warehouses WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
-        [profileId, locName, `%${locName}%`]
-      );
-      if (existingWarehouses.length > 0) {
-        warehouseId = existingWarehouses[0].id;
-      } else {
-        warehouseId = generateId('wh');
-        await execute(
-          'INSERT INTO shop_warehouses (id, profile_id, name, warehouse_type, is_default, is_active) VALUES (?, ?, ?, ?, 1, 1)',
-          [warehouseId, profileId, locName, 'general']
-        );
-      }
+      const wh = await resolveOrCreateWarehouse(profileId, location);
+      const warehouseId = wh.id;
+      const locName = wh.name;
 
       // 3. Sequential doc number
-      const countRes = await query<{ cnt: number }>(
-        "SELECT COUNT(*) as cnt FROM shop_documents WHERE profile_id = ? AND doc_type = 'goods_receipt'",
-        [profileId]
-      );
-      const seq = Number(countRes[0]?.cnt || 0) + 1;
-      const docNumber = `GR-${String(seq).padStart(4, '0')}`;
+      const docNumber = await nextDocNumber(profileId, 'goods_receipt', 'GR');
       const docId = generateId('doc');
 
       let totalCost = 0;
@@ -229,31 +316,47 @@ export const shopTools: ToolDefinition[] = [
             );
           }
         } else {
-          itemId = generateId('item');
           itemSku = (line.sku || (itemRef.length <= 16 && !itemRef.includes(' ') ? itemRef : generateSku())).toUpperCase();
-          const slug = `item-${itemName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-          await execute(
-            `INSERT INTO shop_items (id, profile_id, name, sku, slug, cost_price, price, default_mrp, is_active, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, strftime('%s','now'), strftime('%s','now'))`,
-            [itemId, profileId, itemName, itemSku, slug, costPrice, sellingPrice || costPrice, mrp || 0]
-          );
+          itemId = await insertUniqueShopItem({
+            profileId,
+            name: itemName,
+            sku: itemSku,
+            costPrice,
+            price: sellingPrice || costPrice,
+            mrp: mrp || 0,
+          });
         }
 
         // Ledger movement
+        const prevBalance = await getLedgerBalance(profileId, itemId, warehouseId);
+        const balanceAfter = prevBalance + totalLineQty;
         const ledgerId = generateId('stk');
         await execute(
-          `INSERT INTO shop_stock_ledger (id, profile_id, item_id, warehouse_id, movement_type, qty_in, qty_out, unit_cost, reference_type, reference_id, created_at)
-           VALUES (?, ?, ?, ?, 'purchase', ?, 0, ?, 'goods_receipt', ?, strftime('%s','now'))`,
-          [ledgerId, profileId, itemId, warehouseId, totalLineQty, costPrice, docId]
+          `INSERT INTO shop_stock_ledger (id, profile_id, item_id, warehouse_id, movement_type, qty_in, qty_out, balance_after, unit_cost, document_id, notes, created_at)
+           VALUES (?, ?, ?, ?, 'purchase', ?, 0, ?, ?, ?, ?, strftime('%s','now'))`,
+          [ledgerId, profileId, itemId, warehouseId, totalLineQty, balanceAfter, costPrice, docId, invoice_number ? `Purchase Inv: ${invoice_number}` : docNumber]
         );
 
         // Document line
         const lineId = generateId('line');
         const lineTotal = billedQty * costPrice;
         await execute(
-          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, description, quantity, unit_price, total_amount, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
-          [lineId, profileId, docId, itemId, itemName, billedQty, costPrice, lineTotal]
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, description, qty, free_qty, unit_cost, unit_price, mrp, tax_rate_pct, line_total, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
+          [
+            lineId,
+            profileId,
+            docId,
+            itemId,
+            itemName,
+            billedQty,
+            freeQty,
+            costPrice,
+            sellingPrice || costPrice,
+            mrp || 0,
+            Number(line.tax_pct || 0),
+            lineTotal,
+          ]
         );
 
         totalCost += lineTotal;
@@ -261,12 +364,47 @@ export const shopTools: ToolDefinition[] = [
         processedItems.push({ item_id: itemId, sku: itemSku, name: itemName, quantity: totalLineQty, cost_price: costPrice });
       }
 
+      const finalGrandTotal = args.grand_total !== undefined ? Number(args.grand_total) : totalCost;
+      const finalSubtotal = args.subtotal !== undefined ? Number(args.subtotal) : totalCost;
+      const rawPayStatus = String(args.payment_status || 'confirmed').toLowerCase();
+      const docStatus = rawPayStatus === 'paid' ? 'paid' : rawPayStatus === 'partial' ? 'partial' : 'confirmed';
+      const amountPaid = docStatus === 'paid' ? finalGrandTotal : 0;
+      const amountDue = Math.max(0, finalGrandTotal - amountPaid);
+      const billDateTs = args.invoice_date ? parseDateToTimestamp(args.invoice_date) : Math.floor(Date.now() / 1000);
+      const payMethod = args.payment_method || (docStatus === 'paid' ? 'cash' : 'credit');
+
       // 5. Create goods_receipt document
       await execute(
-        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, vendor_id, warehouse_id, total, status, notes, created_at, updated_at)
-         VALUES (?, ?, 'goods_receipt', ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'))`,
-        [docId, profileId, docNumber, vendorId, warehouseId, totalCost, args.payment_status || 'confirmed', args.notes || '']
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, ref_number, doc_date, vendor_bill_date, vendor_id, warehouse_id, payment_method, media_id, subtotal, grand_total, amount_paid, amount_due, status, notes, created_at, updated_at)
+         VALUES (?, ?, 'goods_receipt', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'))`,
+        [
+          docId,
+          profileId,
+          docNumber,
+          invoice_number || null,
+          billDateTs,
+          billDateTs,
+          vendorId,
+          warehouseId,
+          payMethod,
+          args.media_id || null,
+          finalSubtotal,
+          finalGrandTotal,
+          amountPaid,
+          amountDue,
+          docStatus,
+          args.notes || '',
+        ]
       );
+
+      if (amountPaid > 0) {
+        const payId = generateId('pay');
+        await execute(
+          `INSERT INTO shop_document_payments (id, profile_id, document_id, amount, currency, payment_mode, payment_date, notes)
+           VALUES (?, ?, ?, ?, 'INR', ?, ?, 'Initial vendor payment')`,
+          [payId, profileId, docId, amountPaid, payMethod, billDateTs]
+        );
+      }
 
       return {
         success: true,
@@ -277,7 +415,10 @@ export const shopTools: ToolDefinition[] = [
         warehouse: locName,
         total_items: processedItems.length,
         total_quantity: totalQty,
-        grand_total: totalCost,
+        grand_total: finalGrandTotal,
+        amount_paid: amountPaid,
+        amount_due: amountDue,
+        payment_status: docStatus,
         items: processedItems,
       };
     },
@@ -341,6 +482,11 @@ export const shopTools: ToolDefinition[] = [
         params.push(Number(args.mrp));
       }
 
+      if (args.discount_pct !== undefined) {
+        updates.push('discount_pct = ?');
+        params.push(Number(args.discount_pct));
+      }
+
       if (updates.length === 0) {
         return { success: true, message: 'No pricing updates specified.', item };
       }
@@ -402,30 +548,31 @@ export const shopTools: ToolDefinition[] = [
         itemName = items[0].name;
         itemSku = items[0].sku;
       } else {
-        itemId = generateId('item');
         itemSku = generateSku();
-        const slug = `item-${ref.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-        await execute(
-          `INSERT INTO shop_items (id, profile_id, name, sku, slug, cost_price, price, is_active, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, strftime('%s','now'), strftime('%s','now'))`,
-          [itemId, profileId, ref, itemSku, slug, args.unit_cost || 0, args.unit_cost || 0]
-        );
+        itemId = await insertUniqueShopItem({
+          profileId,
+          name: ref,
+          sku: itemSku,
+          costPrice: Number(args.unit_cost || 0),
+          price: Number(args.unit_cost || 0),
+        });
       }
 
       // Warehouse
-      const loc = args.location || 'Main Warehouse';
-      const whs = await query<{ id: string }>('SELECT id FROM shop_warehouses WHERE profile_id = ? LIMIT 1', [profileId]);
-      const warehouseId = whs.length > 0 ? whs[0].id : 'default';
+      const wh = await resolveOrCreateWarehouse(profileId, args.location);
+      const warehouseId = wh.id;
 
       const qtyIn = delta > 0 ? delta : 0;
       const qtyOut = delta < 0 ? Math.abs(delta) : 0;
-      const movementType = args.movement_type || (delta > 0 ? 'adjustment' : 'adjustment');
+      const movementType = args.movement_type || 'adjustment';
+      const prevWarehouseBal = await getLedgerBalance(profileId, itemId, warehouseId);
+      const balanceAfter = prevWarehouseBal + delta;
       const ledgerId = generateId('stk');
 
       await execute(
-        `INSERT INTO shop_stock_ledger (id, profile_id, item_id, warehouse_id, movement_type, qty_in, qty_out, unit_cost, notes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
-        [ledgerId, profileId, itemId, warehouseId, movementType, qtyIn, qtyOut, args.unit_cost || 0, args.invoice_number || 'Stock Adjustment']
+        `INSERT INTO shop_stock_ledger (id, profile_id, item_id, warehouse_id, movement_type, qty_in, qty_out, balance_after, unit_cost, notes, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
+        [ledgerId, profileId, itemId, warehouseId, movementType, qtyIn, qtyOut, balanceAfter, args.unit_cost || 0, args.invoice_number || 'Stock Adjustment']
       );
 
       // Compute balance
@@ -528,36 +675,51 @@ export const shopTools: ToolDefinition[] = [
       } else {
         customerId = generateId('cust');
         await execute(
-          'INSERT INTO shop_customers (id, profile_id, name, customer_type, is_active) VALUES (?, ?, ?, ?, 1)',
-          [customerId, profileId, customer_name.trim(), 'individual']
+          'INSERT INTO shop_customers (id, profile_id, name, is_active) VALUES (?, ?, ?, 1)',
+          [customerId, profileId, customer_name.trim()]
         );
       }
 
       // Sequential invoice number
-      const cntRes = await query<{ cnt: number }>(
-        "SELECT COUNT(*) as cnt FROM shop_documents WHERE profile_id = ? AND doc_type = 'invoice'",
-        [profileId]
-      );
-      const seq = Number(cntRes[0]?.cnt || 0) + 1;
-      const docNumber = `INV-${String(seq).padStart(4, '0')}`;
+      const docNumber = await nextDocNumber(profileId, 'invoice', 'INV');
       const docId = generateId('doc');
 
       let grandTotal = 0;
       for (const line of line_items) {
-        const lineTotal = Number(line.quantity || 1) * Number(line.unit_price || 0);
+        const desc = String(line.description || 'Item').trim();
+        const qty = Number(line.quantity || 1);
+        const unitPrice = Number(line.unit_price || 0);
+        const lineTotal = qty * unitPrice;
         grandTotal += lineTotal;
+
+        // shop_document_lines.item_id is NOT NULL — resolve existing item or create one cleanly
+        const matchedItems = await query<{ id: string }>(
+          'SELECT id FROM shop_items WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR sku = ? OR id = ?) LIMIT 1',
+          [profileId, desc, desc, desc]
+        );
+        const itemId = matchedItems.length > 0
+          ? matchedItems[0].id
+          : await insertUniqueShopItem({
+              profileId,
+              name: desc,
+              sku: generateSku(),
+              price: unitPrice,
+              costPrice: 0,
+            });
+
         const lineId = generateId('line');
         await execute(
-          `INSERT INTO shop_document_lines (id, profile_id, document_id, description, quantity, unit_price, total_amount, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
-          [lineId, profileId, docId, line.description, line.quantity, line.unit_price, lineTotal]
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, description, qty, unit_price, line_total, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
+          [lineId, profileId, docId, itemId, desc, qty, unitPrice, lineTotal]
         );
       }
 
+      const dueDateTs = due_date ? parseDateToTimestamp(due_date) : null;
       await execute(
-        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, customer_id, total, status, notes, created_at, updated_at)
-         VALUES (?, ?, 'invoice', ?, ?, ?, 'draft', ?, strftime('%s','now'), strftime('%s','now'))`,
-        [docId, profileId, docNumber, customerId, grandTotal, due_date ? `Due: ${due_date}` : '']
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, customer_id, due_date, subtotal, grand_total, amount_paid, amount_due, status, notes, created_at, updated_at)
+         VALUES (?, ?, 'invoice', ?, ?, ?, ?, ?, 0, ?, 'draft', ?, strftime('%s','now'), strftime('%s','now'))`,
+        [docId, profileId, docNumber, customerId, dueDateTs, grandTotal, grandTotal, grandTotal, due_date ? `Due: ${due_date}` : '']
       );
 
       return {
@@ -565,6 +727,7 @@ export const shopTools: ToolDefinition[] = [
         invoice_id: docId,
         invoice_number: docNumber,
         customer_name,
+        grand_total: grandTotal,
         total: grandTotal,
         status: 'draft',
       };
@@ -649,36 +812,34 @@ export const shopTools: ToolDefinition[] = [
     },
     handler: async (args: Record<string, any>, ctx: ToolContext) => {
       const profileId = ctx.profileId;
-      const customerName = args.customer_name?.trim() || 'Counter Sale';
+      const rawCustomerName = args.customer_name?.trim() || '';
+      const customerName = rawCustomerName || 'Counter Sale';
       const lineItems = args.line_items || [];
 
-      // Resolve customer
-      let customerId: string;
-      const custs = await query<{ id: string }>(
-        'SELECT id FROM shop_customers WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
-        [profileId, customerName, `%${customerName}%`]
-      );
-      if (custs.length > 0) {
-        customerId = custs[0].id;
-      } else {
-        customerId = generateId('cust');
-        await execute(
-          'INSERT INTO shop_customers (id, profile_id, name, customer_type, is_active) VALUES (?, ?, ?, ?, 1)',
-          [customerId, profileId, customerName, 'walk_in']
+      // Resolve customer (leave customerId null for walk-in / Counter Sale)
+      let customerId: string | null = args.customer_id ? String(args.customer_id).trim() || null : null;
+      if (!customerId && rawCustomerName && rawCustomerName.toLowerCase() !== 'counter sale') {
+        const custs = await query<{ id: string }>(
+          'SELECT id FROM shop_customers WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
+          [profileId, rawCustomerName, `%${rawCustomerName}%`]
         );
+        if (custs.length > 0) {
+          customerId = custs[0].id;
+        } else {
+          customerId = generateId('cust');
+          await execute(
+            'INSERT INTO shop_customers (id, profile_id, name, is_active) VALUES (?, ?, ?, 1)',
+            [customerId, profileId, rawCustomerName]
+          );
+        }
       }
 
       // Warehouse
-      const whs = await query<{ id: string }>('SELECT id FROM shop_warehouses WHERE profile_id = ? LIMIT 1', [profileId]);
-      const warehouseId = whs.length > 0 ? whs[0].id : 'default';
+      const wh = await resolveOrCreateWarehouse(profileId);
+      const warehouseId = wh.id;
 
       // Doc number
-      const cntRes = await query<{ cnt: number }>(
-        "SELECT COUNT(*) as cnt FROM shop_documents WHERE profile_id = ? AND doc_type = 'invoice' AND doc_number LIKE 'SAL-%'",
-        [profileId]
-      );
-      const seq = Number(cntRes[0]?.cnt || 0) + 1;
-      const docNumber = `SAL-${String(seq).padStart(4, '0')}`;
+      const docNumber = await nextDocNumber(profileId, 'invoice', 'SAL');
       const docId = generateId('doc');
 
       let subtotal = 0;
@@ -708,14 +869,15 @@ export const shopTools: ToolDefinition[] = [
             rate = itemsFound[0].price || 0;
           }
         } else {
-          itemId = generateId('item');
-          itemSku = generateSku();
-          const slug = `item-${itemName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-          await execute(
-            `INSERT INTO shop_items (id, profile_id, name, sku, slug, price, cost_price, is_active, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 1, strftime('%s','now'), strftime('%s','now'))`,
-            [itemId, profileId, itemName, itemSku, slug, rate, 0]
-          );
+          itemSku = String(line.sku || generateSku()).toUpperCase();
+          itemId = await insertUniqueShopItem({
+            profileId,
+            name: itemName,
+            sku: itemSku,
+            price: rate,
+            costPrice: 0,
+            mrp: line.mrp ? Number(line.mrp) : 0,
+          });
         }
 
         const discountedRate = rate * (1 - discountPct / 100);
@@ -723,19 +885,21 @@ export const shopTools: ToolDefinition[] = [
         subtotal += lineTotal;
 
         // Stock deduction
+        const prevBal = await getLedgerBalance(profileId, itemId, warehouseId);
+        const balanceAfter = prevBal - qty;
         const ledgerId = generateId('stk');
         await execute(
-          `INSERT INTO shop_stock_ledger (id, profile_id, item_id, warehouse_id, movement_type, qty_in, qty_out, unit_cost, reference_type, reference_id, created_at)
-           VALUES (?, ?, ?, ?, 'sale', 0, ?, ?, 'invoice', ?, strftime('%s','now'))`,
-          [ledgerId, profileId, itemId, warehouseId, qty, rate, docId]
+          `INSERT INTO shop_stock_ledger (id, profile_id, item_id, warehouse_id, movement_type, qty_in, qty_out, balance_after, unit_cost, document_id, notes, created_at)
+           VALUES (?, ?, ?, ?, 'sale', 0, ?, ?, ?, ?, ?, strftime('%s','now'))`,
+          [ledgerId, profileId, itemId, warehouseId, qty, balanceAfter, rate, docId, `Bill ${docNumber}`]
         );
 
         // Line item
         const lineId = generateId('line');
         await execute(
-          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, description, quantity, unit_price, total_amount, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
-          [lineId, profileId, docId, itemId, itemName, qty, rate, lineTotal]
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, description, qty, unit_price, discount_pct, line_total, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'))`,
+          [lineId, profileId, docId, itemId, itemName, qty, rate, discountPct, lineTotal]
         );
 
         billedItems.push({ sku: itemSku, name: itemName, qty, unit_price: rate, total: lineTotal });
@@ -747,22 +911,61 @@ export const shopTools: ToolDefinition[] = [
       } else if (args.bill_discount_amt) {
         finalTotal = Math.max(0, subtotal - Number(args.bill_discount_amt));
       }
+      const billDiscountAmt = Math.max(0, Math.round((subtotal - finalTotal) * 100) / 100);
+
+      const rawBillDate = args.bill_date || args.doc_date || args.date || args.invoice_date;
+      const docDateTs = parseDateToTimestamp(rawBillDate);
+      const payStatusArg = String(args.payment_status || 'paid').toLowerCase();
+      const payMethod = String(args.payment_method || (payStatusArg === 'paid' ? 'cash' : 'credit'));
+      const amountPaid = payStatusArg === 'paid' ? finalTotal : 0;
+      const amountDue = Math.max(0, finalTotal - amountPaid);
+      const docStatus = payStatusArg === 'paid' ? 'paid' : 'confirmed';
 
       await execute(
-        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, customer_id, warehouse_id, total, status, notes, created_at, updated_at)
-         VALUES (?, ?, 'invoice', ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'))`,
-        [docId, profileId, docNumber, customerId, warehouseId, finalTotal, args.payment_status || 'paid', args.notes || '']
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, doc_date, vendor_bill_date, customer_id, warehouse_id, payment_method, subtotal, discount_amt, grand_total, amount_paid, amount_due, status, notes, created_at, updated_at)
+         VALUES (?, ?, 'invoice', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%s','now'), strftime('%s','now'))`,
+        [
+          docId,
+          profileId,
+          docNumber,
+          docDateTs,
+          docDateTs,
+          customerId,
+          warehouseId,
+          payMethod,
+          subtotal,
+          billDiscountAmt,
+          finalTotal,
+          amountPaid,
+          amountDue,
+          docStatus,
+          args.notes || '',
+        ]
       );
+
+      if (amountPaid > 0) {
+        const payId = generateId('pay');
+        await execute(
+          `INSERT INTO shop_document_payments (id, profile_id, document_id, amount, currency, payment_mode, payment_date, notes)
+           VALUES (?, ?, ?, ?, 'INR', ?, ?, 'Bill settlement')`,
+          [payId, profileId, docId, amountPaid, payMethod, docDateTs]
+        );
+      }
 
       return {
         success: true,
         doc_id: docId,
         doc_number: docNumber,
+        doc_date: docDateTs,
         customer_name: customerName,
-        payment_status: args.payment_status || 'paid',
-        payment_method: args.payment_method || 'cash',
+        payment_status: docStatus,
+        payment_method: payMethod,
         subtotal,
+        bill_discount_amt: billDiscountAmt,
+        grand_total: finalTotal,
         final_total: finalTotal,
+        amount_paid: amountPaid,
+        amount_due: amountDue,
         items_count: billedItems.length,
         items: billedItems,
       };

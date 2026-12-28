@@ -47,13 +47,15 @@ test('TS allTools covers 100% of Rust desktop registry() tools without drift', (
     const dom = b.match(/domain:\s*"([^"]+)"/)?.[1];
     if (nm && dom) rustTools.set(nm, dom);
   }
-  assert.equal(rustTools.size, 126, `Expected 126 ToolSpecs in Rust registry(), found ${rustTools.size}`);
+  assert.equal(rustTools.size, 140, `Expected 140 ToolSpecs in Rust registry(), found ${rustTools.size}`);
 
+  const appOnlyRustTools = new Set(['agent_bot_group_create', 'agent_bot_group_update']);
   const tsByName = new Map(allTools.map((t) => [t.name, t]));
-  const missingInTs = [...rustTools.keys()].filter((name) => !tsByName.has(name));
+  const missingInTs = [...rustTools.keys()].filter((name) => !tsByName.has(name) && !appOnlyRustTools.has(name));
   assert.deepEqual(missingInTs, [], `Rust tools missing from businesskit-agent: ${missingInTs.join(', ')}`);
 
   for (const [name, domain] of rustTools) {
+    if (appOnlyRustTools.has(name)) continue;
     assert.equal(tsByName.get(name)?.domain, domain, `Domain mismatch for '${name}'`);
   }
 
@@ -61,4 +63,85 @@ test('TS allTools covers 100% of Rust desktop registry() tools without drift', (
   const allowedTsOnly = new Set(['profile_list', 'profile_switch']);
   const unexpectedTsOnly = allTools.map((t) => t.name).filter((n) => !rustTools.has(n) && !allowedTsOnly.has(n));
   assert.deepEqual(unexpectedTsOnly, [], `Unexpected TS-only tools not in Rust registry(): ${unexpectedTsOnly.join(', ')}`);
+});
+
+test('Worker /mcp tools/list and tools/call exclude all bot_*/group/session/CLI tools using tools.json surfaces', async () => {
+  const { handleAutomationFetch } = await import('../../businesskit-web/src/automation/routes.js');
+  const { getWorkerMcpToolDefinitions, WORKER_ALLOWED_TOOLS } = await import(
+    '../../businesskit-web/src/automation/actions.js'
+  );
+  const { signPayload } = await import('../../businesskit-web/src/automation/auth.js');
+
+  const toolsJsonPath = path.join(agentDir, 'tools.json');
+  const parsed = JSON.parse(fs.readFileSync(toolsJsonPath, 'utf8'));
+  const expectedWorkerNames = parsed.tools
+    .filter((t: any) => Array.isArray(t.surfaces) && t.surfaces.includes('worker'))
+    .map((t: any) => t.name)
+    .sort();
+
+  assert.deepEqual([...WORKER_ALLOWED_TOOLS].sort(), expectedWorkerNames);
+  assert.deepEqual(
+    getWorkerMcpToolDefinitions().map((t: any) => t.name).sort(),
+    expectedWorkerNames,
+  );
+
+  const secret = 'test_worker_mcp_secret';
+  const postMcp = async (bodyObj: Record<string, unknown>) => {
+    const rawBody = JSON.stringify(bodyObj);
+    const ts = Math.floor(Date.now() / 1000);
+    const sig = await signPayload(secret, ts, rawBody, 'POST', '/mcp');
+    const req = new Request('https://worker.example/mcp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-BK-Timestamp': String(ts),
+        'X-BK-Signature': sig,
+      },
+      body: rawBody,
+    });
+    const res = await handleAutomationFetch(
+      req,
+      { AUTOMATION_SIGNING_SECRET: secret } as any,
+      { waitUntil: () => {} } as any,
+    );
+    assert.ok(res, 'handleAutomationFetch should handle /mcp');
+    assert.equal(res.status, 200);
+    return res.json() as Promise<any>;
+  };
+
+  const listResp = await postMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+  const listedNames: string[] = (listResp.result?.tools || []).map((t: any) => t.name);
+  assert.deepEqual([...listedNames].sort(), expectedWorkerNames);
+
+  const leakedBotOrSessionTools = listedNames.filter(
+    (name) =>
+      name.startsWith('bot_') ||
+      name.startsWith('agent_bot') ||
+      name.includes('bot_group') ||
+      name.startsWith('session_') ||
+      name === 'profile_list' ||
+      name === 'profile_switch',
+  );
+  assert.deepEqual(
+    leakedBotOrSessionTools,
+    [],
+    `Bot/group/session/CLI tools leaked onto Worker /mcp: ${leakedBotOrSessionTools.join(', ')}`,
+  );
+
+  for (const forbiddenTool of [
+    'bot_context_get',
+    'session_history_lookup',
+    'bot_activity_list',
+    'agent_bot_group_list',
+    'agent_bot_list',
+    'profile_list',
+  ]) {
+    const callResp = await postMcp({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: forbiddenTool, arguments: {} },
+    });
+    assert.equal(callResp.error?.code, -32603, `Expected -32603 error calling '${forbiddenTool}' on Worker`);
+  }
 });

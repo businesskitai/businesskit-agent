@@ -263,7 +263,7 @@ export const automationTools: ToolDefinition[] = [
            (id, profile_id, name, description, role, domain, mode, provider, model, allowed_tools,
             approval_mode, max_steps, handoff_targets, flow_steps, trigger_type, schedule_cron,
             schedule_tz, trigger_config, is_active, is_archived, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'Automation', ?, 'chat', 'openrouter', 'google/gemini-2.5-flash', '[]',
+         VALUES (?, ?, ?, ?, 'Automation', ?, 'chat', 'openrouter', 'google/gemini-3.5-flash-lite', '[]',
                  ?, 8, '[]', ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
         [
           id,

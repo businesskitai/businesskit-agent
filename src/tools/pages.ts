@@ -2,6 +2,7 @@
 // Website Pages & Custom Section Components MCP Tools
 
 import { execute, generateId, query } from '../db.js';
+import { ensureBackingFormForComponent } from './forms.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 import sectionsCatalogData from '../data/sections-catalog.json' with { type: 'json' };
 
@@ -205,6 +206,20 @@ function resolveCanonicalCategories(queryStr: string): string[] {
     case 'sales':
     case 'buy':
       return ['Conversion'];
+    case 'lead capture':
+    case 'lead_capture':
+    case 'leadcapture':
+    case 'leads':
+    case 'lead':
+    case 'optin':
+    case 'gated':
+    case 'drops':
+    case 'vault':
+    case 'skill_drop':
+    case 'drops_showcase':
+    case 'chat_drop':
+    case 'resource_vault':
+      return ['Lead Capture'];
     case 'content':
     case 'faq':
     case 'faqs':
@@ -260,7 +275,7 @@ export const pagesTools: ToolDefinition[] = [
     name: 'page_create',
     domain: 'pages',
     description:
-      'Create a complete website page or landing page with title, slug, and visual sections. Use native sections by default (sc_navbar, sc_hero, sc_use_cases, sc_workspace, sc_under_the_hood, sc_footer, hero_section, pricing, faq, text). For custom HTML/CSS blocks, use component_create first and pass { "type": "custom", "component_id": id }.',
+      'Create a complete website page or landing page with title, slug, and visual sections. Use native sections by default (sc_navbar, sc_hero, sc_use_cases, sc_workspace, sc_under_the_hood, sc_footer, hero_section, pricing, faq, testimonials, cta_section, text, skill_drop, drops_showcase, chat_drop, resource_vault). For custom HTML/CSS blocks, use component_create first and pass { "type": "custom", "component_id": id }.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -270,7 +285,7 @@ export const pagesTools: ToolDefinition[] = [
         sections: {
           type: 'array',
           description:
-            "List of visual section blocks. Common types & data schemas:\n- sc_navbar: { brandName, brandLogoUrl, links: [{label, url}], ctaText, ctaUrl, loginText, loginUrl, bgColor, isSticky }\n- sc_hero: { title, subtitle, primaryButtonText, primaryButtonUrl, secondaryButtonText, secondaryButtonUrl, noteText, githubRepo, bgColor }\n- sc_use_cases: { badgeText, title, subtitle, pillText, tabs: [{id, icon, title, eyebrow, subtitle, headline, body, code}], bgColor }\n- sc_workspace: { badgeText, title, subtitle, stats: [{value, label, description}], overviewTitle, overviewIcon, overviewSubtitle, tabs: [{id, title, subtitle, breadcrumb, code}], bgColor }\n- sc_under_the_hood: { badgeText, title, stats: [{value, label, description}], overviewTitle, overviewIcon, overviewSubtitle, tabs: [{id, title, subtitle, breadcrumb, code}], bgColor }\n- sc_footer: { brandName, brandLogoUrl, brandUrl, tagline, statusText, statusDotColor, columns: [{title, links: [{label, url}]}], copyright, githubUrl, twitterUrl, discordUrl, bgColor }\n- hero_section: { logoUrl, text1, text2, heading, text3, mediaUrl, text4, bgColor, highlightBoxColor }\n- pricing: { title, description, plans: [{offer, title, description, scarcity, price, sale_price, price_text, features: [{key, value}], cta_text, cta_url}], bgColor }\n- faq: { title, description, items: [{question, answer}], bgColor }\n- testimonials: { title, description, items: [{name, role, platform, url, quote, avatar_url, rating}], bgColor }\n- cta_section: { title, h3, description, richtext, buttonText, buttonUrl, bgColor }\n- text: { title, description, htmlContent, bgColor }\n- custom: { component_id: 'comp_...' } (must reference a component created via component_create)",
+            "List of visual section blocks. Common types & data schemas:\n- sc_navbar: { brandName, brandLogoUrl, links: [{label, url}], ctaText, ctaUrl, loginText, loginUrl, bgColor, isSticky }\n- sc_hero: { title, subtitle, primaryButtonText, primaryButtonUrl, secondaryButtonText, secondaryButtonUrl, noteText, githubRepo, bgColor }\n- sc_use_cases: { badgeText, title, subtitle, pillText, tabs: [{id, icon, title, eyebrow, subtitle, headline, body, code}], bgColor }\n- sc_workspace: { badgeText, title, subtitle, stats: [{value, label, description}], overviewTitle, overviewIcon, overviewSubtitle, tabs: [{id, title, subtitle, breadcrumb, code}], bgColor }\n- sc_under_the_hood: { badgeText, title, stats: [{value, label, description}], overviewTitle, overviewIcon, overviewSubtitle, tabs: [{id, title, subtitle, breadcrumb, code}], bgColor }\n- sc_footer: { brandName, brandLogoUrl, brandUrl, tagline, statusText, statusDotColor, columns: [{title, links: [{label, url}]}], copyright, githubUrl, twitterUrl, discordUrl, bgColor }\n- hero_section: { logoUrl, text1, text2, heading, text3, mediaUrl, text4, bgColor, highlightBoxColor }\n- pricing: { title, description, plans: [{offer, title, description, scarcity, price, sale_price, price_text, features: [{key, value}], cta_text, cta_url}], bgColor }\n- faq: { title, description, items: [{question, answer}], bgColor }\n- testimonials: { title, description, items: [{name, role, platform, url, quote, avatar_url, rating}], bgColor }\n- cta_section: { title, h3, description, richtext, buttonText, buttonUrl, bgColor }\n- text: { title, description, htmlContent, bgColor }\n- skill_drop: { creatorName, creatorHandle, topBadgeText, title, subtitle, collectEmail ('required'|'optional'|'off'), followActions: [{platform, title, subtitle, url}], drops: [{title, keywords, postUrl, description, downloads: [{title, subtitle, url}], files: [{name, description, url}], howToSteps: [{text}], installPrompt}], bgColor }\n- drops_showcase: Full-width Drops & Files showcase using same schema as skill_drop with pinned drop ('pinned': 'yes'), top follow CTA, browseLabel, and popup sheet\n- chat_drop: { brandEmoji, brandTitle, brandSubtitle, emailPrompt, ctaText, disclaimerText, resources: [{slug, postUrl, title, message, imageUrl, linkLabel, linkUrl}], bgColor }\n- resource_vault: { eyebrow, title, subtitle, unlockButtonText, listLayout ('2col'|'1col'), bottomTitle, bottomCtaText, askAttribution ('yes'|'no'), resources: [{slug, badgeText, title, description, thumbnailUrl, videoUrl, keywords, resourceUrl, ctaLabel}], bgColor }\n- custom: { component_id: 'comp_...' } (must reference a component created via component_create)",
           items: { type: 'object' },
         },
         content: { type: 'string', description: 'Fallback text or markdown if sections is not provided, optional' },
@@ -730,7 +745,13 @@ export const pagesTools: ToolDefinition[] = [
             required: ['name', 'label', 'type'],
           },
         },
-        collection: { type: 'string', description: "Category or collection name (e.g. 'Hero', 'Marketing', 'Widgets', 'Custom'), default 'Custom'" },
+        collection: { type: 'string', description: "Category or collection name (e.g. 'Hero', 'Lead Capture', 'Conversion', 'Content', 'Showcase', 'Custom'), default 'Custom'" },
+        form_id: { type: 'string', description: 'Optional existing form ID or slug to bind a submission form component to natively' },
+        form_title: { type: 'string', description: 'Optional title when auto-creating a backing native form (defaults to component name)' },
+        form_slug: { type: 'string', description: 'Optional slug for the auto-created backing form' },
+        form_published: { type: 'boolean', description: 'Whether the auto-created backing form is published immediately (default true)' },
+        auto_create_form: { type: 'boolean', description: 'Auto-create a backing native `forms` + `questions` record before creating a submission `<form>` component (default true)' },
+        form_questions: { type: 'array', description: 'Optional explicit ordered questions for the backing native form; when omitted for `<form>` HTML, fields are extracted automatically from inputs' },
       },
       required: ['name', 'html'],
     },
@@ -761,6 +782,11 @@ export const pagesTools: ToolDefinition[] = [
           conversion: 'Conversion',
           pricing: 'Conversion',
           commercial: 'Conversion',
+          'lead capture': 'Lead Capture',
+          lead_capture: 'Lead Capture',
+          leadcapture: 'Lead Capture',
+          leads: 'Lead Capture',
+          optin: 'Lead Capture',
           'social proof': 'Social Proof',
           social_proof: 'Social Proof',
           testimonials: 'Social Proof',
@@ -783,6 +809,18 @@ export const pagesTools: ToolDefinition[] = [
         } else if (nameLower.includes('footer') || typeLower.includes('footer')) {
           collection = 'Footer';
           compType = 'sc_footer';
+        } else if (
+          nameLower.includes('vault') ||
+          nameLower.includes('drop') ||
+          nameLower.includes('lead') ||
+          nameLower.includes('optin') ||
+          typeLower.includes('skill_drop') ||
+          typeLower.includes('drops_showcase') ||
+          typeLower.includes('chat_drop') ||
+          typeLower.includes('resource_vault')
+        ) {
+          collection = 'Lead Capture';
+          compType = rawType || 'skill_drop';
         } else if (nameLower.includes('price') || nameLower.includes('pricing') || typeLower.includes('pricing')) {
           collection = 'Conversion';
           compType = 'pricing';
@@ -802,13 +840,15 @@ export const pagesTools: ToolDefinition[] = [
       const compId = generateId('comp');
       const now = Math.floor(Date.now() / 1000);
       const schemaJson = extractOrNormalizeSchema(args, html);
+      const backingForm = await ensureBackingFormForComponent(profileId, name, html, args);
+      const htmlToSave = backingForm ? backingForm.wiredHtml : html;
 
       try {
         await execute(
           `INSERT INTO user_components
              (id, profile_id, name, thumbnail_url, html, css, js, ts, schema, source, type, collection, is_primary, is_global, created_at)
            VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'agent', ?, ?, 0, ?, ?)`,
-          [compId, profileId, name, html, css, js, ts, schemaJson, compType, collection, isGlobal, now]
+          [compId, profileId, name, htmlToSave, css, js, ts, schemaJson, compType, collection, isGlobal, now]
         );
       } catch (err: any) {
         const msg = String(err?.message || err);
@@ -820,7 +860,7 @@ export const pagesTools: ToolDefinition[] = [
             `INSERT INTO user_components
                (id, profile_id, name, thumbnail_url, html, css, js, ts, schema, source, type, collection, is_primary, is_global, created_at)
              VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'agent', ?, ?, 0, ?, ?)`,
-            [compId, profileId, name, html, css, js, ts, schemaJson, compType, collection, isGlobal, now]
+            [compId, profileId, name, htmlToSave, css, js, ts, schemaJson, compType, collection, isGlobal, now]
           );
         } else if (msg.includes('no column named ts')) {
           try {
@@ -830,7 +870,7 @@ export const pagesTools: ToolDefinition[] = [
             `INSERT INTO user_components
                (id, profile_id, name, thumbnail_url, html, css, js, schema, source, type, collection, is_primary, created_at)
              VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 'agent', ?, ?, 0, ?)`,
-            [compId, profileId, name, html, css, js, schemaJson, compType, collection, now]
+            [compId, profileId, name, htmlToSave, css, js, schemaJson, compType, collection, now]
           );
         } else {
           throw err;
@@ -849,6 +889,18 @@ export const pagesTools: ToolDefinition[] = [
             component_id: compId,
           },
         },
+        ...(backingForm
+          ? {
+              form: {
+                id: backingForm.formId,
+                slug: backingForm.slug,
+                published: backingForm.published,
+                question_count: backingForm.questionCount,
+                auto_created: backingForm.autoCreated,
+                submit_endpoint: `/api/forms/${backingForm.slug}/submit`,
+              },
+            }
+          : {}),
         message: `Custom component '${name}' created successfully with ID '${compId}'. Add to a page with {'type': 'custom', 'component_id': '${compId}'}.`,
       };
     },
@@ -951,18 +1003,19 @@ export const pagesTools: ToolDefinition[] = [
     name: 'page_get_section_schema',
     domain: 'pages',
     description:
-      "Inspect JSON schema, data fields, and reference HTML/CSS blueprints for native sections. MANDATORY before designing a custom component: inspect blueprints from the MATCHING native category ('category: \"Content\"' for FAQs/text, 'category: \"Conversion\"' for pricing/CTA, 'category: \"Hero\"' for hero headers, 'category: \"Features\"' for feature tabs/grids, 'category: \"Showcase\"' for split previews, 'category: \"Social Proof\"' for testimonials). Also supports specific 'section_types' or 'theme'.",
+      "Inspect JSON schema, data fields, and reference HTML/CSS blueprints for native sections. MANDATORY before designing a custom component: inspect blueprints from the MATCHING native category ('category: \"Content\"' for FAQs/text, 'category: \"Conversion\"' for pricing/CTA, 'category: \"Lead Capture\"' for skill_drop/drops_showcase/chat_drop/resource_vault, 'category: \"Hero\"' for hero headers, 'category: \"Features\"' for feature tabs/grids, 'category: \"Showcase\"' for split previews, 'category: \"Social Proof\"' for testimonials). Also supports specific 'section_types' or 'theme'.",
     inputSchema: {
       type: 'object',
       properties: {
         category: {
           type: 'string',
           description:
-            "PRIMARY FILTER: Section category to inspect blueprints for ('Hero', 'Features', 'Conversion', 'Content', 'Social Proof', 'Showcase', 'Navigation', 'Footer', or 'list' to see all categories). Returns all native sections in that category.",
+            "PRIMARY FILTER: Section category to inspect blueprints for ('Hero', 'Features', 'Conversion', 'Lead Capture', 'Content', 'Social Proof', 'Showcase', 'Navigation', 'Footer', or 'list' to see all categories). Returns all native sections in that category.",
         },
         section_type: {
           type: 'string',
-          description: "Specific section type (e.g. 'sc_hero', 'pricing', 'faq'), comma-separated types, or theme discovery ('themes').",
+          description:
+            "Specific section type (e.g. 'sc_hero', 'pricing', 'faq', 'skill_drop', 'drops_showcase', 'chat_drop', 'resource_vault'), comma-separated types, or theme discovery ('themes').",
         },
         section_types: {
           type: 'array',
@@ -1023,6 +1076,7 @@ export const pagesTools: ToolDefinition[] = [
               { name: 'Features', description: 'Feature highlights, interactive tabs, capability grids', sections: ['sc_use_cases'] },
               { name: 'Showcase', description: 'Split product previews, architecture, live terminals', sections: ['sc_workspace', 'sc_under_the_hood'] },
               { name: 'Conversion', description: 'Pricing tiers, subscription plans, CTA banners', sections: ['pricing', 'cta_section'] },
+              { name: 'Lead Capture', description: 'Interactive drop gates, chat drops, and 1-email resource vaults', sections: ['skill_drop', 'drops_showcase', 'chat_drop', 'resource_vault'] },
               { name: 'Content', description: 'FAQ accordions, about company, rich text articles', sections: ['faq', 'about_section', 'text'] },
               { name: 'Social Proof', description: 'Customer testimonials, reviews, trust badges', sections: ['testimonials'] },
               { name: 'Footer', description: 'Site footer, copyright, legal links, status indicator', sections: ['sc_footer'] },
@@ -1095,6 +1149,9 @@ export const pagesTools: ToolDefinition[] = [
             'showcase',
             'conversion',
             'commercial',
+            'lead capture',
+            'lead_capture',
+            'leads',
             'social proof',
             'social_proof',
             'footer',
