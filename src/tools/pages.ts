@@ -3,6 +3,7 @@
 
 import { execute, generateId, query } from '../db.js';
 import { ensureBackingFormForComponent } from './forms.js';
+import { isMissingColumnError } from './approval-audit.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 import sectionsCatalogData from '../data/sections-catalog.json' with { type: 'json' };
 
@@ -578,22 +579,35 @@ export const pagesTools: ToolDefinition[] = [
       const now = Math.floor(Date.now() / 1000);
       const baseParams = [...params];
       const baseUpdates = [...updates];
-      updates.push('updated_at = ?', 'updated_by = ?');
-      params.push(now, 'agent', profileId, pageId);
+      const versionedUpdates = [...updates, 'content_version = COALESCE(content_version, 1) + 1', 'updated_at = ?', 'updated_by = ?'];
+      const versionedParams = [...params, now, 'agent', profileId, pageId];
 
       try {
         await execute(
-          `UPDATE pages SET ${updates.join(', ')} WHERE profile_id = ? AND id = ?`,
-          params
+          `UPDATE pages SET ${versionedUpdates.join(', ')} WHERE profile_id = ? AND id = ?`,
+          versionedParams
         );
       } catch (err: any) {
-        if (String(err?.message || err).includes('no column named updated_by')) {
-          baseUpdates.push('updated_at = ?');
-          baseParams.push(now, profileId, pageId);
-          await execute(
-            `UPDATE pages SET ${baseUpdates.join(', ')} WHERE profile_id = ? AND id = ?`,
-            baseParams
-          );
+        if (isMissingColumnError(err, 'content_version') || isMissingColumnError(err, 'updated_by')) {
+          try {
+            updates.push('updated_at = ?', 'updated_by = ?');
+            params.push(now, 'agent', profileId, pageId);
+            await execute(
+              `UPDATE pages SET ${updates.join(', ')} WHERE profile_id = ? AND id = ?`,
+              params
+            );
+          } catch (err2: any) {
+            if (isMissingColumnError(err2, 'updated_by')) {
+              baseUpdates.push('updated_at = ?');
+              baseParams.push(now, profileId, pageId);
+              await execute(
+                `UPDATE pages SET ${baseUpdates.join(', ')} WHERE profile_id = ? AND id = ?`,
+                baseParams
+              );
+            } else {
+              throw err2;
+            }
+          }
         } else {
           throw err;
         }

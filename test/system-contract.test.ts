@@ -524,10 +524,53 @@ test('unattended runs require approval for content_delete, collection_delete, an
     }
     return new Response(
       JSON.stringify({
-        results: (parsed.requests || []).map(() => ({
-          type: 'ok',
-          response: { type: 'execute', result: { cols: [], rows: [], affected_row_count: 1 } },
-        })),
+        results: (parsed.requests || []).map((reqItem: any) => {
+          const sql = String(reqItem?.stmt?.sql || '');
+          if (/^\s*SELECT\b/i.test(sql)) {
+            const cols = [
+              'id', 'cms_id', 'collection_id', 'parent_id', 'slug', 'title',
+              'subtitle', 'excerpt', 'description', 'content', 'sections', 'faq',
+              'seo_title', 'seo_description', 'seo_og_image', 'hero_image_url',
+              'category_slug', 'published', 'archived', 'content_version',
+            ];
+            return {
+              type: 'ok',
+              response: {
+                type: 'execute',
+                result: {
+                  cols: cols.map((name) => ({ name })),
+                  rows: [[
+                    { type: 'text', value: 'row_1' },
+                    { type: 'text', value: 'blog' },
+                    { type: 'text', value: 'col_1' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: 'slug-1' },
+                    { type: 'text', value: 'Title 1' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: 'Body' },
+                    { type: 'text', value: '[]' },
+                    { type: 'text', value: '[]' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: '' },
+                    { type: 'text', value: '' },
+                    { type: 'integer', value: '0' },
+                    { type: 'integer', value: '0' },
+                    { type: 'integer', value: '1' },
+                  ]],
+                  affected_row_count: 0,
+                },
+              },
+            };
+          }
+          return {
+            type: 'ok',
+            response: { type: 'execute', result: { cols: [], rows: [], affected_row_count: 1 } },
+          };
+        }),
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     );
@@ -575,7 +618,12 @@ test('unattended runs require approval for content_delete, collection_delete, an
       assert.equal(payload.status, 'awaiting_approval', `${toolName} must queue approval on Worker /mcp`);
       assert.equal(payload.tool, toolName);
     }
-    assert.ok(executedSql.every((s) => s.includes('INSERT INTO agent_tasks')), 'Worker /mcp must only insert approval tasks');
+    assert.ok(
+      executedSql.every((s) => /^\s*SELECT\b/i.test(s) || s.includes('INSERT INTO agent_tasks') || s.includes('INSERT INTO approval_history')),
+      'Worker /mcp must only snapshot SELECT and insert approval_history / agent_tasks',
+    );
+    assert.ok(executedSql.some((s) => s.includes('INSERT INTO approval_history')), 'Worker /mcp must log requested event in approval_history');
+    assert.ok(executedSql.some((s) => s.includes('INSERT INTO agent_tasks')), 'Worker /mcp must queue awaiting_approval task');
     assert.ok(executedSql.every((s) => !/DELETE FROM content|DELETE FROM collections|UPDATE content|UPDATE pages/i.test(s)));
 
     // Unpublish (published: false) does NOT queue worker_mcp_approval

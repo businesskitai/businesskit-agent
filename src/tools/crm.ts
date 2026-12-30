@@ -5,6 +5,11 @@
 //        Draft tools save outbound drafts (author='agent', send_status='draft') in inbox_messages.
 
 import { execute, generateId, query } from '../db.js';
+import {
+  buildProposalSnapshot,
+  loadCrmTargetState,
+  recordApprovalHistorySafe,
+} from './approval-audit.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
 function nowTs(): number {
@@ -124,7 +129,31 @@ async function queueApprovalItem(
 
   const taskId = generateId('apr');
   const now = nowTs();
-  const payload = JSON.stringify({ tool, args, reason, sources, cooldown_key: idemKey });
+  const targetState = await loadCrmTargetState(profileId, tool, args);
+  const { snapshotJson, sha256 } = await buildProposalSnapshot(tool, args, targetState);
+  const reqHistoryId = await recordApprovalHistorySafe({
+    profileId,
+    approvalType: 'crm_approval',
+    sourceTaskId: taskId,
+    entityTable: 'agent_tasks',
+    entityId: sourceId || taskId,
+    actorName: 'CRM MCP Agent',
+    contentVersion: 1,
+    contentSha256: sha256,
+    snapshotJson,
+    reason,
+    sourceChannel: 'mcp_agent',
+  });
+  const payload = JSON.stringify({
+    tool,
+    args,
+    reason,
+    sources,
+    cooldown_key: idemKey,
+    content_version: 1,
+    request_sha256: sha256,
+    request_history_id: reqHistoryId,
+  });
 
   await execute(
     `INSERT OR IGNORE INTO agent_tasks
@@ -140,6 +169,8 @@ async function queueApprovalItem(
     title,
     reason,
     sources,
+    content_version: 1,
+    request_sha256: sha256,
   };
 }
 

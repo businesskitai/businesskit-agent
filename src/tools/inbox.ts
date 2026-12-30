@@ -2,6 +2,11 @@
 // Unified Inbox MCP Tools: Thread Triage, Labelling, Reply Drafting, Archiving, and Verification Code Extraction
 
 import { execute, generateId, query } from '../db.js';
+import {
+  buildEmailSnapshotFromDb,
+  markInboxMessageApprovalRequestSafe,
+  recordApprovalHistorySafe,
+} from './approval-audit.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
 const VALID_STATES = new Set(['none', 'needs_reply', 'awaiting', 'done', 'snoozed']);
@@ -450,11 +455,40 @@ export const inboxTools: ToolDefinition[] = [
       if (!canScheduleDirectly) {
         const taskId = generateId('task');
         const idem = `sched:${msgId}:${sendAfter}`;
+        const snap = await buildEmailSnapshotFromDb(profileId, msgId, true, sendAfter);
+        const canHash = snap !== null && !snap.hasAttachments;
+        const reqHistoryId = canHash
+          ? await recordApprovalHistorySafe({
+              profileId,
+              approvalType: 'email_scheduled_send',
+              sourceTaskId: taskId,
+              entityTable: 'inbox_messages',
+              entityId: msgId,
+              actorName: ctx.agentName || 'MCP Agent',
+              contentVersion: snap.contentVersion,
+              contentSha256: snap.sha256,
+              snapshotJson: snap.snapshotJson,
+              sourceChannel: 'mcp_agent',
+            })
+          : null;
+        await markInboxMessageApprovalRequestSafe(
+          profileId,
+          msgId,
+          canHash ? snap.sha256 : null,
+          reqHistoryId
+        );
         const payload = JSON.stringify({
           message_id: msgId,
           mailbox_id: r.mailbox_id,
           send_after: sendAfter,
           subject: r.subject || '',
+          ...(canHash
+            ? {
+                content_version: snap.contentVersion,
+                request_sha256: snap.sha256,
+                request_history_id: reqHistoryId,
+              }
+            : {}),
         });
         const title = r.subject?.trim()
           ? `Approve scheduled send: ${r.subject.trim()}`
@@ -472,6 +506,12 @@ export const inboxTools: ToolDefinition[] = [
           message_id: msgId,
           send_after: sendAfter,
           task_id: taskId,
+          ...(canHash
+            ? {
+                content_version: snap.contentVersion,
+                request_sha256: snap.sha256,
+              }
+            : {}),
           status: 'awaiting_approval',
         };
       }
@@ -1187,20 +1227,64 @@ export const inboxTools: ToolDefinition[] = [
 
       const taskId = generateId('task');
       const now = Math.floor(Date.now() / 1000);
+      const snap = await buildEmailSnapshotFromDb(ctx.profileId, msgId, false);
+      const canHash = snap !== null && !snap.hasAttachments;
+      const reqHistoryId = canHash
+        ? await recordApprovalHistorySafe({
+            profileId: ctx.profileId,
+            approvalType: 'email_send',
+            sourceTaskId: taskId,
+            entityTable: 'inbox_messages',
+            entityId: msgId,
+            actorName: ctx.agentName || 'MCP Agent',
+            contentVersion: snap.contentVersion,
+            contentSha256: snap.sha256,
+            snapshotJson: snap.snapshotJson,
+            sourceChannel: 'mcp_agent',
+          })
+        : null;
+      await markInboxMessageApprovalRequestSafe(
+        ctx.profileId,
+        msgId,
+        canHash ? snap.sha256 : null,
+        reqHistoryId
+      );
       await execute(
         "INSERT OR IGNORE INTO agent_tasks (id, agent_id, profile_id, title, input, status, task_type, source_id, idempotency_key, created_at, updated_at) VALUES (?, 'inbox', ?, ?, ?, 'awaiting_approval', 'inbox_propose_send', ?, ?, ?, ?)",
         [
           taskId,
           ctx.profileId,
           r.subject ? `Approve & send: ${r.subject}` : `Approve & send draft ${msgId}`,
-          JSON.stringify({ message_id: msgId, mailbox_id: r.mailbox_id, to_addrs: recipients, subject: r.subject }),
+          JSON.stringify({
+            message_id: msgId,
+            mailbox_id: r.mailbox_id,
+            to_addrs: recipients,
+            subject: r.subject,
+            ...(canHash
+              ? {
+                  content_version: snap.contentVersion,
+                  request_sha256: snap.sha256,
+                  request_history_id: reqHistoryId,
+                }
+              : {}),
+          }),
           msgId,
           `send:${msgId}`,
           now,
           now,
         ]
       );
-      return { message_id: msgId, task_id: taskId, status: 'awaiting_approval' };
+      return {
+        message_id: msgId,
+        task_id: taskId,
+        ...(canHash
+          ? {
+              content_version: snap.contentVersion,
+              request_sha256: snap.sha256,
+            }
+          : {}),
+        status: 'awaiting_approval',
+      };
     },
   },
   {

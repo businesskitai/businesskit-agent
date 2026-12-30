@@ -3,6 +3,7 @@
 // Never performs physical DELETE FROM — content_delete and collection_delete always soft-archive (`archived = 1`).
 
 import { execute, generateId, query } from '../db.js';
+import { isMissingColumnError } from './approval-audit.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
 interface CanonicalCmsHub {
@@ -874,8 +875,7 @@ export const contentTools: ToolDefinition[] = [
       const newHideAuthor = parseBoolFlag(args.hide_author) ?? null;
       const newArchived = parseBoolFlag(args.archived) ?? null;
 
-      await execute(
-        `UPDATE content SET
+      const contentUpdateSql = (withVersion: boolean) => `UPDATE content SET
            updated_by         = ?,
            cms_id             = COALESCE(?, cms_id),
            category_id        = COALESCE(?, category_id),
@@ -903,43 +903,48 @@ export const contentTools: ToolDefinition[] = [
            hide_author        = COALESCE(?, hide_author),
            archived           = COALESCE(?, archived),
            archived_at        = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,
-           order_index        = COALESCE(?, order_index),
+           order_index        = COALESCE(?, order_index),${withVersion ? '\n           content_version    = COALESCE(content_version, 1) + 1,' : ''}
            updated_at         = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-         WHERE id = ? AND profile_id = ?`,
-        [
-          AGENT_USER_ID,
-          targetHub?.id ?? null,
-          targetHub?.category_id ?? null,
-          newCol?.id ?? null,
-          optionalStr(args, ['title']) ?? null,
-          optionalStr(args, ['subtitle']) ?? null,
-          newSlug,
-          newBody,
-          newWc,
-          newRt,
-          optionalStr(args, ['excerpt', 'description']) ?? null,
-          optionalStr(args, ['ai_summary']) ?? null,
-          optionalStr(args, ['hero_image_url']) ?? null,
-          optionalStr(args, ['media_id']) ?? null,
-          optionalStr(args, ['cta_button_text']) ?? null,
-          optionalStr(args, ['cta_button_url']) ?? null,
-          args.additional_details !== undefined ? normalizeAdditionalDetails(args.additional_details) : null,
-          args.faqs !== undefined || args.faq !== undefined ? normalizeFaqs(args.faqs ?? args.faq) : null,
-          optionalStr(args, ['seo_title']) ?? null,
-          optionalStr(args, ['seo_description', 'description']) ?? null,
-          optionalStr(args, ['seo_keywords']) ?? null,
-          optionalStr(args, ['date']) ?? null,
-          newPub,
-          newHidden,
-          newHideAuthor,
-          newArchived,
-          newArchived,
-          newArchived,
-          newOrd,
-          existing.id,
-          ctx.profileId,
-        ]
-      );
+         WHERE id = ? AND profile_id = ?`;
+      const contentUpdateParams = [
+        AGENT_USER_ID,
+        targetHub?.id ?? null,
+        targetHub?.category_id ?? null,
+        newCol?.id ?? null,
+        optionalStr(args, ['title']) ?? null,
+        optionalStr(args, ['subtitle']) ?? null,
+        newSlug,
+        newBody,
+        newWc,
+        newRt,
+        optionalStr(args, ['excerpt', 'description']) ?? null,
+        optionalStr(args, ['ai_summary']) ?? null,
+        optionalStr(args, ['hero_image_url']) ?? null,
+        optionalStr(args, ['media_id']) ?? null,
+        optionalStr(args, ['cta_button_text']) ?? null,
+        optionalStr(args, ['cta_button_url']) ?? null,
+        args.additional_details !== undefined ? normalizeAdditionalDetails(args.additional_details) : null,
+        args.faqs !== undefined || args.faq !== undefined ? normalizeFaqs(args.faqs ?? args.faq) : null,
+        optionalStr(args, ['seo_title']) ?? null,
+        optionalStr(args, ['seo_description', 'description']) ?? null,
+        optionalStr(args, ['seo_keywords']) ?? null,
+        optionalStr(args, ['date']) ?? null,
+        newPub,
+        newHidden,
+        newHideAuthor,
+        newArchived,
+        newArchived,
+        newArchived,
+        newOrd,
+        existing.id,
+        ctx.profileId,
+      ];
+      try {
+        await execute(contentUpdateSql(true), contentUpdateParams);
+      } catch (err) {
+        if (!isMissingColumnError(err, 'content_version')) throw err;
+        await execute(contentUpdateSql(false), contentUpdateParams);
+      }
 
       const getDef = contentTools.find((t) => t.name === 'content_get')!;
       const updated = await getDef.handler({ content_id_or_slug: existing.id, include_archived: true }, ctx);
@@ -1239,8 +1244,7 @@ export const contentTools: ToolDefinition[] = [
         }
       }
 
-      await execute(
-        `UPDATE collections SET
+      const collectionUpdateSql = (withVersion: boolean) => `UPDATE collections SET
            profile_id    = ?,
            parent_id     = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(?, parent_id) END,
            title         = COALESCE(?, title),
@@ -1253,30 +1257,35 @@ export const contentTools: ToolDefinition[] = [
            sort_order    = COALESCE(?, sort_order),
            archived      = COALESCE(?, archived),
            is_active     = CASE WHEN ? = 1 THEN 0 WHEN ? = 0 THEN 1 ELSE is_active END,
-           archived_at   = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,
+           archived_at   = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,${withVersion ? '\n           content_version = COALESCE(content_version, 1) + 1,' : ''}
            updated_at    = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-         WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`,
-        [
-          ctx.profileId,
-          clearParent ? 1 : 0,
-          newParentId,
-          optionalStr(args, ['title', 'name']) ?? null,
-          newSlug,
-          optionalStr(args, ['description']) ?? null,
-          optionalStr(args, ['icon']) ?? null,
-          hintHub?.category_id ?? null,
-          hintHub?.slug ?? null,
-          newOrd,
-          newOrd,
-          newArchived,
-          newArchived,
-          newArchived,
-          newArchived,
-          newArchived,
-          existing.id,
-          ctx.profileId,
-        ]
-      );
+         WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`;
+      const collectionUpdateParams = [
+        ctx.profileId,
+        clearParent ? 1 : 0,
+        newParentId,
+        optionalStr(args, ['title', 'name']) ?? null,
+        newSlug,
+        optionalStr(args, ['description']) ?? null,
+        optionalStr(args, ['icon']) ?? null,
+        hintHub?.category_id ?? null,
+        hintHub?.slug ?? null,
+        newOrd,
+        newOrd,
+        newArchived,
+        newArchived,
+        newArchived,
+        newArchived,
+        newArchived,
+        existing.id,
+        ctx.profileId,
+      ];
+      try {
+        await execute(collectionUpdateSql(true), collectionUpdateParams);
+      } catch (err) {
+        if (!isMissingColumnError(err, 'content_version')) throw err;
+        await execute(collectionUpdateSql(false), collectionUpdateParams);
+      }
 
       const rows = await query<any>(
         `SELECT id, parent_id, title, slug, description, icon, category_id, category_slug, COALESCE(order_index, sort_order, 0) AS ord, sort_order, COALESCE(archived, 0) AS archived

@@ -2,6 +2,11 @@
 // Artifacts Studio MCP Tools: slides, report, video (1:1 parity with Rust tools/artifacts.rs)
 
 import { execute, generateId, query } from '../db.js';
+import {
+  buildArtifactSnapshotFromDb,
+  isMissingColumnError,
+  recordApprovalHistorySafe,
+} from './approval-audit.js';
 import type { ToolDefinition, ToolContext } from './types.js';
 
 const MAX_ARTIFACT_HTML_BYTES = 2 * 1024 * 1024;
@@ -508,25 +513,39 @@ export const artifactTools: ToolDefinition[] = [
           ? args.agent_id.trim()
           : 'agent';
 
-      const res = await execute(
-        `UPDATE artifacts
-         SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
-             updated_by = ?, export_url = NULL, rev = rev + 1, updated_at = strftime('%s','now')
-         WHERE id = ? AND profile_id = ? AND rev = ?`,
-        [
-          nextHtml,
-          nextName,
-          nextDesc,
-          nextDomain,
-          nextCmsId,
-          nextCmsSlug,
-          nextMeta,
-          nextUpdatedBy,
-          current.id,
-          ctx.profileId,
-          baseRev,
-        ]
-      );
+      const artEditParams = [
+        nextHtml,
+        nextName,
+        nextDesc,
+        nextDomain,
+        nextCmsId,
+        nextCmsSlug,
+        nextMeta,
+        nextUpdatedBy,
+        current.id,
+        ctx.profileId,
+        baseRev,
+      ];
+      let res;
+      try {
+        res = await execute(
+          `UPDATE artifacts
+           SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
+               updated_by = ?, export_url = NULL, rev = rev + 1, content_version = COALESCE(content_version, 1) + 1,
+               updated_at = strftime('%s','now')
+           WHERE id = ? AND profile_id = ? AND rev = ?`,
+          artEditParams
+        );
+      } catch (err) {
+        if (!isMissingColumnError(err, 'content_version')) throw err;
+        res = await execute(
+          `UPDATE artifacts
+           SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
+               updated_by = ?, export_url = NULL, rev = rev + 1, updated_at = strftime('%s','now')
+           WHERE id = ? AND profile_id = ? AND rev = ?`,
+          artEditParams
+        );
+      }
 
       if (res.rowsAffected === 0) {
         const latestRows = await query<any>(
@@ -618,11 +637,35 @@ export const artifactTools: ToolDefinition[] = [
           : 'Agent requested public share link for artifact';
       const taskId = generateId('apr');
       const title = `Publish ${current.type} '${current.name}'`;
+      const snap = await buildArtifactSnapshotFromDb(ctx.profileId, current.id, targetSlug);
+      const canHash = snap !== null && !snap.hasExportUrl;
+      const reqHistoryId = canHash
+        ? await recordApprovalHistorySafe({
+            profileId: ctx.profileId,
+            approvalType: 'artifact_publish',
+            sourceTaskId: taskId,
+            entityTable: 'artifacts',
+            entityId: current.id,
+            actorName: ctx.agentName || 'MCP Agent',
+            contentVersion: snap.contentVersion,
+            contentSha256: snap.sha256,
+            snapshotJson: snap.snapshotJson,
+            reason,
+            sourceChannel: 'mcp_agent',
+          })
+        : null;
       const payload = JSON.stringify({
         tool: 'artifact_publish',
         args: { id: current.id, slug: targetSlug },
         reason,
         sources: [`artifacts:${current.id}`],
+        ...(canHash
+          ? {
+              content_version: snap.contentVersion,
+              request_sha256: snap.sha256,
+              request_history_id: reqHistoryId,
+            }
+          : {}),
       });
 
       await execute(
@@ -640,6 +683,12 @@ export const artifactTools: ToolDefinition[] = [
         slug: targetSlug,
         title,
         reason,
+        ...(canHash
+          ? {
+              content_version: snap.contentVersion,
+              request_sha256: snap.sha256,
+            }
+          : {}),
         message: 'Publish request queued for human approval in Notifications.',
       };
     },
