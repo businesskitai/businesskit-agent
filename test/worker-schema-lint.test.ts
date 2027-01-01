@@ -65,12 +65,13 @@ function extractSqlStringsFromTs(filePath: string): Array<{ file: string; line: 
 test('Worker SQL schema-lint: every SQL string in businesskit-web/src/automation/ prepares cleanly against real Rust DDL', async () => {
   const client = createClient({ url: ':memory:' });
 
-  // Load real table DDLs from agents.rs, artifacts.rs, pages.rs, content.rs, and provision.rs
+  // Load real table DDLs from agents.rs, artifacts.rs, pages.rs, content.rs, shop-ops.rs, and provision.rs
   const schemaSources = [
     path.join(repoRoot, 'src-tauri/src/db/schema/agents.rs'),
     path.join(repoRoot, 'src-tauri/src/db/schema/artifacts.rs'),
     path.join(repoRoot, 'src-tauri/src/db/schema/pages.rs'),
     path.join(repoRoot, 'src-tauri/src/db/schema/content.rs'),
+    path.join(repoRoot, 'src-tauri/src/db/schema/shop-ops.rs'),
     path.join(repoRoot, 'src-tauri/src/db/provision.rs'),
   ];
   for (const p of schemaSources) {

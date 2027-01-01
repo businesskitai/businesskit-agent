@@ -339,6 +339,319 @@ function generateSku() {
   return sku;
 }
 
+// src/tools/shop-match.ts
+var STRENGTH_UNITS = /* @__PURE__ */ new Set(["mg", "mcg", "gm", "g", "ml", "l", "iu", "kg", "pct"]);
+function sanitizeCatalogItemName(raw) {
+  const input = String(raw || "").trim();
+  if (!input) return "";
+  let out = "";
+  let i = 0;
+  while (i < input.length) {
+    if (input[i] === "(") {
+      const closeIdx = input.indexOf(")", i + 1);
+      if (closeIdx !== -1) {
+        const inner = input.slice(i + 1, closeIdx).toLowerCase();
+        if (inner.includes("ignore") || inner.includes("read note") || inner.includes("note")) {
+          i = closeIdx + 1;
+          continue;
+        }
+      }
+    }
+    out += input[i];
+    i += 1;
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+function stripAllParens(raw) {
+  let out = "";
+  let depth = 0;
+  for (const ch of raw) {
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (depth === 0) out += ch;
+  }
+  return out;
+}
+function isPackDimensionToken(tok) {
+  if (tok.includes("x")) {
+    const parts = tok.split("x");
+    if (parts.length === 2 && /^\d+$/.test(parts[0]) && /^\d+/.test(parts[1])) {
+      return true;
+    }
+  }
+  if (/^\d+s$/.test(tok)) {
+    return true;
+  }
+  return false;
+}
+function normalizeItemName(raw) {
+  const cleaned = sanitizeCatalogItemName(raw).toLowerCase();
+  const spaced = cleaned.replace(/[.']/g, "").replace(/[^a-z0-9\s]/g, " ");
+  const rawTokens = spaced.split(/\s+/).filter(Boolean);
+  const merged = [];
+  for (let i = 0; i < rawTokens.length; i += 1) {
+    const tok = rawTokens[i];
+    if (/^\d+$/.test(tok) && i + 1 < rawTokens.length && STRENGTH_UNITS.has(rawTokens[i + 1])) {
+      merged.push(`${tok}${rawTokens[i + 1]}`);
+      i += 1;
+      continue;
+    }
+    merged.push(tok);
+  }
+  return merged.join(" ");
+}
+function looseItemKey(raw) {
+  const noParens = stripAllParens(raw);
+  const norm = normalizeItemName(noParens);
+  return norm.split(/\s+/).filter((tok) => tok && !isPackDimensionToken(tok)).join(" ");
+}
+function extractStrengthNumbers(norm) {
+  const nums = [];
+  for (const tok of norm.split(/\s+/)) {
+    if (!tok || isPackDimensionToken(tok)) continue;
+    const m = tok.match(/^(\d+)([a-z]*)$/);
+    if (!m) continue;
+    const rest = m[2];
+    if (!rest || STRENGTH_UNITS.has(rest)) {
+      const trimmed = m[1].replace(/^0+/, "") || "0";
+      nums.push(trimmed);
+    }
+  }
+  return Array.from(new Set(nums)).sort();
+}
+function canonicalDosageForm(norm) {
+  for (const tok of norm.split(/\s+/)) {
+    if (tok === "tab" || tok === "tabs" || tok === "tablet" || tok === "tablets") return "tab";
+    if (tok === "cap" || tok === "caps" || tok === "capsule" || tok === "capsules") return "cap";
+    if (tok === "amp" || tok === "amps" || tok === "ampoule" || tok === "vial" || tok === "vials" || tok === "inj" || tok === "injection") {
+      return "inj";
+    }
+    if (tok === "syr" || tok === "syrup" || tok === "susp" || tok === "suspension" || tok === "drop" || tok === "drops") {
+      return "liq";
+    }
+    if (tok === "oint" || tok === "ointment" || tok === "cream" || tok === "gel") return "topical";
+  }
+  return null;
+}
+function diceBigramSimilarity(a, b) {
+  const aClean = a.replace(/\s+/g, "");
+  const bClean = b.replace(/\s+/g, "");
+  if (!aClean || !bClean) return 0;
+  if (aClean === bClean) return 1;
+  if (aClean.length < 2 || bClean.length < 2) return 0;
+  const aBigrams = [];
+  for (let i = 0; i < aClean.length - 1; i += 1) aBigrams.push(aClean.slice(i, i + 2));
+  const bBigrams = [];
+  for (let i = 0; i < bClean.length - 1; i += 1) bBigrams.push(bClean.slice(i, i + 2));
+  const total = aBigrams.length + bBigrams.length;
+  let matches = 0;
+  for (const pair of aBigrams) {
+    const idx = bBigrams.indexOf(pair);
+    if (idx !== -1) {
+      matches += 1;
+      bBigrams.splice(idx, 1);
+    }
+  }
+  return 2 * matches / total;
+}
+function scoreItemPair(queryLoose, candLoose) {
+  if (!queryLoose || !candLoose) return null;
+  const qNums = extractStrengthNumbers(queryLoose);
+  const cNums = extractStrengthNumbers(candLoose);
+  if (qNums.length > 0 && cNums.length > 0) {
+    if (qNums.length !== cNums.length || qNums.some((v, idx) => v !== cNums[idx])) {
+      return null;
+    }
+  }
+  const qForm = canonicalDosageForm(queryLoose);
+  const cForm = canonicalDosageForm(candLoose);
+  if (qForm && cForm && qForm !== cForm) {
+    return null;
+  }
+  const qTokens = queryLoose.split(/\s+/).filter(Boolean);
+  const cTokens = candLoose.split(/\s+/).filter(Boolean);
+  if (qTokens.length === 0 || cTokens.length === 0) return null;
+  const cSet = new Set(cTokens);
+  const common = qTokens.filter((t) => cSet.has(t)).length;
+  const union = (/* @__PURE__ */ new Set([...qTokens, ...cTokens])).size;
+  const jaccard = union > 0 ? common / union : 0;
+  const allQInC = qTokens.every((t) => cSet.has(t));
+  const dice = diceBigramSimilarity(queryLoose, candLoose);
+  const superset = allQInC && qTokens.length >= 2;
+  const score = superset ? Math.max(0.8 + 0.2 * jaccard, dice) : Math.max(dice, jaccard * 0.95);
+  return score >= 0.55 ? { score, superset } : null;
+}
+function toMatchedItem(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    sku: row.sku,
+    price: Number(row.price || 0),
+    costPrice: Number(row.cost_price || 0),
+    mrp: Number(row.default_mrp || 0)
+  };
+}
+async function matchCatalogItem(opts) {
+  const qTrim = String(opts.queryRef || "").trim();
+  if (!qTrim) {
+    throw new Error("Item identifier cannot be empty");
+  }
+  const rows = await query(
+    `SELECT id, name, COALESCE(sku, '') as sku, COALESCE(barcode, '') as barcode,
+            COALESCE(price, 0) as price, COALESCE(cost_price, 0) as cost_price,
+            COALESCE(default_mrp, 0) as default_mrp
+     FROM shop_items
+     WHERE profile_id = ? AND COALESCE(archived, 0) = 0`,
+    [opts.profileId]
+  );
+  const catalog = rows.map((row) => ({
+    row,
+    norm: normalizeItemName(row.name),
+    loose: looseItemKey(row.name)
+  }));
+  const explicitSkuClean = opts.explicitSku?.trim() || "";
+  const barcodeClean = opts.barcode?.trim() || "";
+  const qLower = qTrim.toLowerCase();
+  if (explicitSkuClean) {
+    const skuLower = explicitSkuClean.toLowerCase();
+    const hit = catalog.find((c) => c.row.sku && c.row.sku.toLowerCase() === skuLower);
+    if (hit) return { kind: "exact", item: toMatchedItem(hit.row) };
+  }
+  {
+    const hit = catalog.find((c) => c.row.sku && c.row.sku.toLowerCase() === qLower);
+    if (hit) return { kind: "exact", item: toMatchedItem(hit.row) };
+  }
+  for (const c of catalog) {
+    if (c.row.id === qTrim) {
+      return { kind: "exact", item: toMatchedItem(c.row) };
+    }
+    if (c.row.barcode && (c.row.barcode === qTrim || barcodeClean && c.row.barcode === barcodeClean)) {
+      return { kind: "exact", item: toMatchedItem(c.row) };
+    }
+  }
+  if (opts.vendorId && opts.vendorId.trim()) {
+    try {
+      const aliasRows = await query(
+        `SELECT vi.item_id
+         FROM shop_vendor_items vi
+         JOIN shop_items i ON i.id = vi.item_id AND i.profile_id = vi.profile_id
+         WHERE vi.profile_id = ? AND vi.vendor_id = ?
+           AND COALESCE(i.archived, 0) = 0
+           AND LOWER(TRIM(COALESCE(vi.vendor_sku, ''))) = LOWER(?)
+         LIMIT 1`,
+        [opts.profileId, opts.vendorId.trim(), qTrim]
+      );
+      if (aliasRows.length > 0) {
+        const hit = catalog.find((c) => c.row.id === aliasRows[0].item_id);
+        if (hit) return { kind: "exact", item: toMatchedItem(hit.row) };
+      }
+    } catch {
+    }
+  }
+  const qNorm = normalizeItemName(qTrim);
+  const qLoose = looseItemKey(qTrim);
+  if (qNorm) {
+    const normHits = catalog.filter((c) => c.norm === qNorm);
+    if (normHits.length === 1) {
+      return { kind: "exact", item: toMatchedItem(normHits[0].row) };
+    }
+  }
+  if (qLoose) {
+    const looseHits = catalog.filter((c) => c.loose === qLoose);
+    if (looseHits.length === 1) {
+      return { kind: "exact", item: toMatchedItem(looseHits[0].row) };
+    }
+    if (looseHits.length > 1) {
+      return {
+        kind: "ambiguous",
+        candidates: looseHits.slice(0, 3).map((c) => ({
+          id: c.row.id,
+          name: c.row.name,
+          sku: c.row.sku,
+          price: Number(c.row.price || 0),
+          score: 1
+        }))
+      };
+    }
+  }
+  try {
+    const varRows = await query(
+      `SELECT v.item_id, i.name as item_name, COALESCE(v.sku, i.sku, '') as sku,
+              COALESCE(v.price, i.price, 0) as price,
+              COALESCE(v.cost_price, i.cost_price, 0) as cost_price,
+              COALESCE(i.default_mrp, 0) as mrp,
+              COALESCE(v.name, '') as v_name
+       FROM shop_item_variants v
+       JOIN shop_items i ON v.item_id = i.id
+       WHERE i.profile_id = ? AND COALESCE(i.archived, 0) = 0`,
+      [opts.profileId]
+    );
+    for (const v of varRows) {
+      if (v.sku && v.sku.toLowerCase() === qLower || qNorm && normalizeItemName(v.v_name) === qNorm) {
+        return {
+          kind: "exact",
+          item: {
+            id: v.item_id,
+            name: v.item_name,
+            sku: v.sku,
+            price: Number(v.price || 0),
+            costPrice: Number(v.cost_price || 0),
+            mrp: Number(v.mrp || 0)
+          }
+        };
+      }
+    }
+  } catch {
+  }
+  const scored = [];
+  for (const c of catalog) {
+    const pair = scoreItemPair(qLoose, c.loose);
+    if (pair) {
+      scored.push({
+        candidate: {
+          id: c.row.id,
+          name: c.row.name,
+          sku: c.row.sku,
+          price: Number(c.row.price || 0),
+          score: pair.score
+        },
+        superset: pair.superset
+      });
+    }
+  }
+  scored.sort((a, b) => b.candidate.score - a.candidate.score);
+  if (opts.allowSingleTokenSuperset && scored.length === 1 && scored[0].superset) {
+    const matched = catalog.find((c) => c.row.id === scored[0].candidate.id);
+    if (matched) return { kind: "exact", item: toMatchedItem(matched.row) };
+  }
+  if (scored.length > 0) {
+    return {
+      kind: "ambiguous",
+      candidates: scored.slice(0, 3).map((s) => s.candidate)
+    };
+  }
+  return { kind: "not_found" };
+}
+async function recordVendorItemAlias(opts) {
+  const cleanLabel = opts.vendorLabel.trim();
+  if (!cleanLabel || !opts.vendorId || !opts.itemId) return;
+  try {
+    const viId = generateId("vi");
+    await execute(
+      `INSERT INTO shop_vendor_items (id, profile_id, vendor_id, item_id, vendor_sku, purchase_price, is_preferred)
+       VALUES (?, ?, ?, ?, ?, ?, 0)
+       ON CONFLICT(vendor_id, item_id) DO UPDATE SET
+         vendor_sku = CASE WHEN COALESCE(shop_vendor_items.vendor_sku, '') = '' THEN excluded.vendor_sku ELSE shop_vendor_items.vendor_sku END,
+         purchase_price = CASE WHEN excluded.purchase_price > 0 THEN excluded.purchase_price ELSE shop_vendor_items.purchase_price END`,
+      [viId, opts.profileId, opts.vendorId, opts.itemId, cleanLabel, opts.purchasePrice]
+    );
+  } catch {
+  }
+}
+function formatCandidateSummary(candidates, priceLabel = "price") {
+  return candidates.map((c) => `'${c.name}' (SKU: ${c.sku || "N/A"}, ${priceLabel}: \u20B9${c.price.toFixed(2)})`).join(", ");
+}
+
 // src/tools/shop.ts
 function parseDateToTimestamp(raw) {
   if (typeof raw === "string") {
@@ -410,8 +723,9 @@ async function getLedgerBalance(profileId, itemId, warehouseId) {
   return Number(rows[0]?.bal || 0);
 }
 async function insertUniqueShopItem(opts) {
+  const cleanName = sanitizeCatalogItemName(opts.name) || opts.name.trim() || "Item";
   const itemId = generateId("item");
-  const baseSlug = `item-${normalizeSlugBase(opts.name)}`;
+  const baseSlug = `item-${normalizeSlugBase(cleanName)}`;
   const existingSlug = await query(
     "SELECT id FROM shop_items WHERE profile_id = ? AND slug = ? LIMIT 1",
     [opts.profileId, baseSlug]
@@ -420,9 +734,9 @@ async function insertUniqueShopItem(opts) {
   await execute(
     `INSERT INTO shop_items (id, profile_id, name, sku, slug, cost_price, price, default_mrp, track_inventory, is_active, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, strftime('%s','now'), strftime('%s','now'))`,
-    [itemId, opts.profileId, opts.name, opts.sku, slug, opts.costPrice, opts.price, opts.mrp || 0]
+    [itemId, opts.profileId, cleanName, opts.sku, slug, opts.costPrice, opts.price, opts.mrp || 0]
   );
-  return itemId;
+  return { id: itemId, name: cleanName };
 }
 var shopTools = [
   {
@@ -451,6 +765,10 @@ var shopTools = [
         media_id: {
           type: "string",
           description: "Associated media/attachment ID from uploaded invoice document, optional."
+        },
+        confirm_create_new: {
+          type: "boolean",
+          description: "Set true ONLY after user confirms creating a brand-new product when NEEDS_PRODUCT_CONFIRMATION lists similar existing items."
         },
         default_markup_pct: {
           type: "number",
@@ -533,6 +851,10 @@ var shopTools = [
               expiry_date: {
                 type: "string",
                 description: "Expiry date string (e.g. '2026-12', '12/26'), optional."
+              },
+              confirm_create_new: {
+                type: "boolean",
+                description: "Override duplicate guard for this specific line item only after user confirms."
               }
             },
             required: ["item", "quantity"]
@@ -546,14 +868,54 @@ var shopTools = [
     handler: async (args, ctx) => {
       const { vendor_name, line_items, invoice_number, location, default_markup_pct } = args;
       const profileId = ctx.profileId;
-      let vendorId;
+      const globalConfirm = Boolean(args.confirm_create_new);
       const existingVendors = await query(
         "SELECT id FROM shop_vendors WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1",
         [profileId, vendor_name.trim(), `%${vendor_name.trim()}%`]
       );
-      if (existingVendors.length > 0) {
-        vendorId = existingVendors[0].id;
-      } else {
+      let vendorId = existingVendors.length > 0 ? existingVendors[0].id : void 0;
+      const preResolved = [];
+      const confirmationPrompts = [];
+      for (let idx = 0; idx < line_items.length; idx += 1) {
+        const line = line_items[idx];
+        const itemRef = String(line.item || line.item_name || "").trim();
+        if (!itemRef) {
+          throw new Error(`Line ${idx + 1}: item name/SKU is required.`);
+        }
+        const explicitSku = line.sku ? String(line.sku).trim() : void 0;
+        const barcode = line.barcode ? String(line.barcode).trim() : void 0;
+        const lineConfirm = Boolean(line.confirm_create_new) || globalConfirm;
+        const outcome = await matchCatalogItem({
+          profileId,
+          queryRef: itemRef,
+          explicitSku,
+          barcode,
+          vendorId,
+          allowSingleTokenSuperset: false
+        });
+        if (outcome.kind === "exact") {
+          preResolved.push({ kind: "matched", item: outcome.item });
+        } else if (outcome.kind === "ambiguous") {
+          if (lineConfirm) {
+            preResolved.push({ kind: "create_new" });
+          } else {
+            confirmationPrompts.push(
+              `Line ${idx + 1} ('${itemRef}') matches similar existing catalog item(s): ${formatCandidateSummary(outcome.candidates, "price")}`
+            );
+            preResolved.push({ kind: "create_new" });
+          }
+        } else {
+          preResolved.push({ kind: "create_new" });
+        }
+      }
+      if (confirmationPrompts.length > 0) {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Possible duplicate product(s) found before saving this purchase invoice:
+${confirmationPrompts.join("\n")}
+Ask the user whether each item should link to one of the existing SKU/names above (re-run using that exact SKU or item name) OR if it is genuinely a new product (re-run with confirm_create_new: true).`
+        );
+      }
+      if (!vendorId) {
         vendorId = generateId("vend");
         await execute(
           "INSERT INTO shop_vendors (id, profile_id, name, payment_terms, is_active) VALUES (?, ?, ?, ?, 1)",
@@ -568,8 +930,9 @@ var shopTools = [
       let totalCost = 0;
       let totalQty = 0;
       const processedItems = [];
-      for (const line of line_items) {
-        const itemRef = String(line.item || "").trim();
+      for (let idx = 0; idx < line_items.length; idx += 1) {
+        const line = line_items[idx];
+        const rawItemRef = String(line.item || line.item_name || "").trim();
         const billedQty = Number(line.quantity || 0);
         const freeQty = Number(line.free_qty || 0);
         const totalLineQty = billedQty + freeQty;
@@ -581,15 +944,12 @@ var shopTools = [
         }
         let itemId;
         let itemSku;
-        let itemName = itemRef;
-        const itemsFound = await query(
-          "SELECT id, name, sku FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1",
-          [profileId, itemRef, itemRef, itemRef, `%${itemRef}%`]
-        );
-        if (itemsFound.length > 0) {
-          itemId = itemsFound[0].id;
-          itemName = itemsFound[0].name;
-          itemSku = itemsFound[0].sku || generateSku();
+        let itemName = rawItemRef;
+        const resolution = preResolved[idx];
+        if (resolution.kind === "matched") {
+          itemId = resolution.item.id;
+          itemName = resolution.item.name;
+          itemSku = resolution.item.sku || generateSku();
           const updates = [];
           const updateParams = [];
           if (costPrice > 0) {
@@ -613,16 +973,26 @@ var shopTools = [
             );
           }
         } else {
-          itemSku = (line.sku || (itemRef.length <= 16 && !itemRef.includes(" ") ? itemRef : generateSku())).toUpperCase();
-          itemId = await insertUniqueShopItem({
+          const cleanNewName = sanitizeCatalogItemName(rawItemRef) || rawItemRef;
+          itemSku = (line.sku || (cleanNewName.length <= 16 && !cleanNewName.includes(" ") ? cleanNewName : generateSku())).toUpperCase();
+          const created = await insertUniqueShopItem({
             profileId,
-            name: itemName,
+            name: cleanNewName,
             sku: itemSku,
             costPrice,
             price: sellingPrice || costPrice,
             mrp: mrp || 0
           });
+          itemId = created.id;
+          itemName = created.name;
         }
+        await recordVendorItemAlias({
+          profileId,
+          vendorId,
+          itemId,
+          vendorLabel: rawItemRef,
+          purchasePrice: costPrice
+        });
         const prevBalance = await getLedgerBalance(profileId, itemId, warehouseId);
         const balanceAfter = prevBalance + totalLineQty;
         const ledgerId = generateId("stk");
@@ -733,14 +1103,27 @@ var shopTools = [
     handler: async (args, ctx) => {
       const profileId = ctx.profileId;
       const ref = String(args.sku).trim();
-      const items = await query(
-        "SELECT id, name, sku, price, cost_price, default_mrp FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1",
-        [profileId, ref, ref, ref, `%${ref}%`]
-      );
-      if (items.length === 0) {
+      const outcome = await matchCatalogItem({
+        profileId,
+        queryRef: ref,
+        allowSingleTokenSuperset: true
+      });
+      if (outcome.kind === "not_found") {
         throw new Error(`Product not found with identifier: ${ref}`);
       }
-      const item = items[0];
+      if (outcome.kind === "ambiguous") {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Multiple active products match '${ref}': ${formatCandidateSummary(outcome.candidates, "price")}. Re-run with the exact SKU.`
+        );
+      }
+      const item = {
+        id: outcome.item.id,
+        name: outcome.item.name,
+        sku: outcome.item.sku,
+        price: outcome.item.price,
+        cost_price: outcome.item.costPrice,
+        default_mrp: outcome.item.mrp
+      };
       const updates = [];
       const params = [];
       let costPrice = item.cost_price;
@@ -807,26 +1190,33 @@ var shopTools = [
       const profileId = ctx.profileId;
       const ref = String(args.sku).trim();
       const delta = Number(args.quantity_delta);
-      const items = await query(
-        "SELECT id, name, sku, cost_price FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1",
-        [profileId, ref, ref, ref, `%${ref}%`]
-      );
+      const outcome = await matchCatalogItem({
+        profileId,
+        queryRef: ref,
+        allowSingleTokenSuperset: true
+      });
       let itemId;
-      let itemName = ref;
+      let itemName = sanitizeCatalogItemName(ref) || ref;
       let itemSku;
-      if (items.length > 0) {
-        itemId = items[0].id;
-        itemName = items[0].name;
-        itemSku = items[0].sku;
+      if (outcome.kind === "exact") {
+        itemId = outcome.item.id;
+        itemName = outcome.item.name;
+        itemSku = outcome.item.sku;
+      } else if (outcome.kind === "ambiguous") {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Multiple active products match '${ref}': ${formatCandidateSummary(outcome.candidates, "price")}. Re-run with the exact SKU.`
+        );
       } else {
         itemSku = generateSku();
-        itemId = await insertUniqueShopItem({
+        const created = await insertUniqueShopItem({
           profileId,
-          name: ref,
+          name: itemName,
           sku: itemSku,
           costPrice: Number(args.unit_cost || 0),
           price: Number(args.unit_cost || 0)
         });
+        itemId = created.id;
+        itemName = created.name;
       }
       const wh = await resolveOrCreateWarehouse(profileId, args.location);
       const warehouseId = wh.id;
@@ -868,31 +1258,87 @@ var shopTools = [
     },
     handler: async (args, ctx) => {
       const profileId = ctx.profileId;
-      const skuFilter = args.sku ? `%${String(args.sku).trim()}%` : null;
+      const rawFilter = args.sku ? String(args.sku).trim() : "";
       let sql = `
         SELECT i.id, i.name, i.sku, i.price, i.cost_price,
+               COALESCE(i.default_mrp, 0) as mrp,
+               COALESCE(i.barcode, '') as barcode,
+               COALESCE(i.pack_size, '') as pack_size,
                COALESCE(SUM(l.qty_in - l.qty_out), 0) as stock_on_hand
         FROM shop_items i
         LEFT JOIN shop_stock_ledger l ON i.id = l.item_id AND l.profile_id = i.profile_id
-        WHERE i.profile_id = ?
+        WHERE i.profile_id = ? AND COALESCE(i.archived, 0) = 0
       `;
       const params = [profileId];
-      if (skuFilter) {
-        sql += " AND (i.sku LIKE ? OR i.name LIKE ? OR i.id = ?)";
-        params.push(skuFilter, skuFilter, args.sku.trim());
+      if (rawFilter) {
+        const words = rawFilter.split(/\s+/).filter(Boolean);
+        if (words.length > 0) {
+          const wordClauses = words.map(
+            () => "(i.name LIKE ? OR COALESCE(i.sku, '') LIKE ? OR COALESCE(i.barcode, '') LIKE ?)"
+          );
+          sql += ` AND (i.id = ? OR (${wordClauses.join(" AND ")}))`;
+          params.push(rawFilter);
+          for (const w of words) {
+            const pat = `%${w}%`;
+            params.push(pat, pat, pat);
+          }
+        }
       }
       sql += " GROUP BY i.id ORDER BY i.name ASC LIMIT 100";
       const items = await query(sql, params);
+      const ids = items.map((r) => r.id).filter(Boolean);
+      const reservedMap = /* @__PURE__ */ new Map();
+      const incomingMap = /* @__PURE__ */ new Map();
+      if (ids.length > 0) {
+        const ph = ids.map(() => "?").join(", ");
+        try {
+          const resRows = await query(
+            `SELECT l.item_id, COALESCE(SUM(MAX(0, l.qty - COALESCE(l.qty_billed, 0))), 0) as qty
+             FROM shop_document_lines l
+             JOIN shop_documents d ON d.id = l.document_id AND d.profile_id = l.profile_id
+             WHERE d.profile_id = ? AND d.doc_type IN ('sales_order', 'order')
+               AND d.status IN ('confirmed', 'partial', 'pending_approval', 'open')
+               AND l.item_id IN (${ph}) GROUP BY l.item_id`,
+            [profileId, ...ids]
+          );
+          for (const r of resRows) reservedMap.set(r.item_id, Number(r.qty || 0));
+        } catch {
+        }
+        try {
+          const incRows = await query(
+            `SELECT l.item_id, COALESCE(SUM(MAX(0, l.qty - COALESCE(l.qty_fulfilled, 0))), 0) as qty
+             FROM shop_document_lines l
+             JOIN shop_documents d ON d.id = l.document_id AND d.profile_id = l.profile_id
+             WHERE d.profile_id = ? AND d.doc_type = 'purchase_order'
+               AND d.status IN ('open', 'partial')
+               AND l.item_id IN (${ph}) GROUP BY l.item_id`,
+            [profileId, ...ids]
+          );
+          for (const r of incRows) incomingMap.set(r.item_id, Number(r.qty || 0));
+        } catch {
+        }
+      }
       return {
         total: items.length,
-        items: items.map((r) => ({
-          id: r.id,
-          name: r.name,
-          sku: r.sku,
-          selling_price: r.price,
-          cost_price: r.cost_price,
-          stock_on_hand: Number(r.stock_on_hand || 0)
-        }))
+        items: items.map((r) => {
+          const onHand = Number(r.stock_on_hand || 0);
+          const reserved = reservedMap.get(r.id) ?? 0;
+          const incoming = incomingMap.get(r.id) ?? 0;
+          return {
+            id: r.id,
+            name: r.name,
+            sku: r.sku,
+            selling_price: r.price,
+            cost_price: r.cost_price,
+            mrp: Number(r.mrp || 0),
+            barcode: r.barcode || "",
+            pack_size: r.pack_size || "",
+            stock_on_hand: onHand,
+            reserved,
+            incoming,
+            available: onHand - reserved
+          };
+        })
       };
     }
   },
@@ -946,17 +1392,24 @@ var shopTools = [
         const unitPrice = Number(line.unit_price || 0);
         const lineTotal = qty * unitPrice;
         grandTotal += lineTotal;
-        const matchedItems = await query(
-          "SELECT id FROM shop_items WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR sku = ? OR id = ?) LIMIT 1",
-          [profileId, desc, desc, desc]
-        );
-        const itemId = matchedItems.length > 0 ? matchedItems[0].id : await insertUniqueShopItem({
+        const match = await matchCatalogItem({
           profileId,
-          name: desc,
-          sku: generateSku(),
-          price: unitPrice,
-          costPrice: 0
+          queryRef: desc,
+          allowSingleTokenSuperset: true
         });
+        let itemId;
+        if (match.kind === "exact") {
+          itemId = match.item.id;
+        } else {
+          const created = await insertUniqueShopItem({
+            profileId,
+            name: desc,
+            sku: generateSku(),
+            price: unitPrice,
+            costPrice: 0
+          });
+          itemId = created.id;
+        }
         const lineId = generateId("line");
         await execute(
           `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, description, qty, unit_price, line_total, created_at)
@@ -1030,6 +1483,10 @@ var shopTools = [
         payment_method: { type: "string", description: "Payment method: 'cash', 'upi', 'bank_transfer', 'credit'. Default: 'cash'." },
         bill_discount_pct: { type: "number", description: "Optional bill-level discount % applied to total." },
         bill_discount_amt: { type: "number", description: "Optional flat bill discount amount." },
+        confirm_create_new: {
+          type: "boolean",
+          description: "Set true ONLY after user confirms adding a new product when NEEDS_PRODUCT_CONFIRMATION lists similar catalog items."
+        },
         notes: { type: "string", description: "Optional bill notes or remarks." },
         line_items: {
           type: "array",
@@ -1044,7 +1501,11 @@ var shopTools = [
               discount_pct: { type: "number", description: "Line-level discount %." },
               tax: { type: "number", description: "GST / Tax % for this line." },
               mrp: { type: "number", description: "MRP for this item, optional." },
-              sku: { type: "string", description: "Explicit SKU code if provided." }
+              sku: { type: "string", description: "Explicit SKU code if provided." },
+              confirm_create_new: {
+                type: "boolean",
+                description: "Override duplicate guard for this specific line item only after user confirms."
+              }
             },
             required: ["item", "qty"]
           },
@@ -1058,6 +1519,58 @@ var shopTools = [
       const rawCustomerName = args.customer_name?.trim() || "";
       const customerName = rawCustomerName || "Counter Sale";
       const lineItems = args.line_items || [];
+      const globalConfirm = Boolean(args.confirm_create_new);
+      const preResolved = [];
+      const confirmMsgs = [];
+      for (let idx = 0; idx < lineItems.length; idx += 1) {
+        const line = lineItems[idx];
+        const itemRef = String(line.item || line.item_name || "").trim();
+        if (!itemRef) {
+          throw new Error(`Line ${idx + 1}: item name/SKU is required.`);
+        }
+        const rate = Number(line.price ?? line.unit_price ?? line.rate ?? 0);
+        const explicitSku = line.sku ? String(line.sku).trim() : void 0;
+        const lineConfirm = Boolean(line.confirm_create_new) || globalConfirm;
+        const outcome = await matchCatalogItem({
+          profileId,
+          queryRef: itemRef,
+          explicitSku,
+          allowSingleTokenSuperset: true
+        });
+        if (outcome.kind === "exact") {
+          preResolved.push({ kind: "matched", item: outcome.item });
+        } else if (outcome.kind === "ambiguous") {
+          if (lineConfirm) {
+            if (rate > 0) {
+              preResolved.push({ kind: "create_new" });
+            } else {
+              throw new Error(
+                `NEEDS_PRODUCT_CREATION: Product '${itemRef}' was not found in your catalog. Ask the user: "'${itemRef}' is not in your catalog yet. Should I add it? If yes, just tell me the selling price and I'll create the product and complete the bill for you."`
+              );
+            }
+          } else {
+            confirmMsgs.push(
+              `Line ${idx + 1} ('${itemRef}') closely matches existing catalog product(s): ${formatCandidateSummary(outcome.candidates, "price")}`
+            );
+            preResolved.push({ kind: "create_new" });
+          }
+        } else {
+          if (rate > 0) {
+            preResolved.push({ kind: "create_new" });
+          } else {
+            throw new Error(
+              `NEEDS_PRODUCT_CREATION: Product '${itemRef}' was not found in your catalog. Ask the user: "'${itemRef}' is not in your catalog yet. Should I add it? If yes, just tell me the selling price and I'll create the product and complete the bill for you."`
+            );
+          }
+        }
+      }
+      if (confirmMsgs.length > 0) {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Possible duplicate product(s) on this sale bill:
+${confirmMsgs.join("\n")}
+Ask the user which existing product to bill (re-run using its exact SKU or name) OR confirm adding a new product (re-run with confirm_create_new: true and its price).`
+        );
+      }
       let customerId = args.customer_id ? String(args.customer_id).trim() || null : null;
       if (!customerId && rawCustomerName && rawCustomerName.toLowerCase() !== "counter sale") {
         const custs = await query(
@@ -1080,35 +1593,36 @@ var shopTools = [
       const docId = generateId("doc");
       let subtotal = 0;
       const billedItems = [];
-      for (const line of lineItems) {
-        const itemRef = String(line.item || "").trim();
+      for (let idx = 0; idx < lineItems.length; idx += 1) {
+        const line = lineItems[idx];
+        const itemRef = String(line.item || line.item_name || "").trim();
         const qty = Number(line.qty || 1);
         let rate = Number(line.price ?? line.unit_price ?? line.rate ?? 0);
         const discountPct = Number(line.discount_pct || 0);
         let itemId;
         let itemSku;
         let itemName = itemRef;
-        const itemsFound = await query(
-          "SELECT id, name, sku, price FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1",
-          [profileId, itemRef, itemRef, itemRef, `%${itemRef}%`]
-        );
-        if (itemsFound.length > 0) {
-          itemId = itemsFound[0].id;
-          itemName = itemsFound[0].name;
-          itemSku = itemsFound[0].sku;
+        const resolution = preResolved[idx];
+        if (resolution.kind === "matched") {
+          itemId = resolution.item.id;
+          itemName = resolution.item.name;
+          itemSku = resolution.item.sku;
           if (rate <= 0) {
-            rate = itemsFound[0].price || 0;
+            rate = resolution.item.price || 0;
           }
         } else {
+          const cleanName = sanitizeCatalogItemName(itemRef) || itemRef;
           itemSku = String(line.sku || generateSku()).toUpperCase();
-          itemId = await insertUniqueShopItem({
+          const created = await insertUniqueShopItem({
             profileId,
-            name: itemName,
+            name: cleanName,
             sku: itemSku,
             price: rate,
             costPrice: 0,
             mrp: line.mrp ? Number(line.mrp) : 0
           });
+          itemId = created.id;
+          itemName = created.name;
         }
         const discountedRate = rate * (1 - discountPct / 100);
         const lineTotal = Math.round(discountedRate * qty * 100) / 100;
@@ -1190,8 +1704,558 @@ var shopTools = [
         items: billedItems
       };
     }
+  },
+  // ── PO Desk Agent Tools (Phase 6 — draft & read only; never approve or post) ──
+  {
+    name: "po_list",
+    domain: "shop",
+    description: "List purchase orders for the active profile, optionally filtered by status.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", description: "Optional status filter (draft, pending_approval, open, partial, received, closed, cancelled)." },
+        limit: { type: "integer", description: "Max rows (default 50)." }
+      }
+    },
+    handler: async (args, ctx) => {
+      const status = args.status && String(args.status).trim() !== "all" ? String(args.status).trim() : null;
+      const limit = Math.min(Math.max(Number(args.limit || 50), 1), 200);
+      const rows = await query(
+        `SELECT d.id, d.doc_number, d.vendor_id, v.name as vendor_name, d.status, d.grand_total, d.doc_date, d.requested_date
+         FROM shop_documents d
+         LEFT JOIN shop_vendors v ON v.id = d.vendor_id AND v.profile_id = d.profile_id
+         WHERE d.profile_id = ? AND d.doc_type = 'purchase_order' AND (? IS NULL OR d.status = ?)
+         ORDER BY d.created_at DESC LIMIT ?`,
+        [ctx.profileId, status, status, limit]
+      );
+      return { count: rows.length, purchase_orders: rows };
+    }
+  },
+  {
+    name: "po_get",
+    domain: "shop",
+    description: "Get a purchase order header and line items by ID or PO number.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        po_id: { type: "string", description: "PO ID or doc_number (e.g. PO-0001)." }
+      },
+      required: ["po_id"]
+    },
+    handler: async (args, ctx) => {
+      const poRef = String(args.po_id || args.doc_number || "").trim();
+      if (!poRef) throw new Error("Missing required field: po_id");
+      const headers = await query(
+        `SELECT d.id, d.doc_number, d.vendor_id, v.name as vendor_name, d.status, d.grand_total, d.notes, d.doc_date
+         FROM shop_documents d
+         LEFT JOIN shop_vendors v ON v.id = d.vendor_id AND v.profile_id = d.profile_id
+         WHERE d.profile_id = ? AND d.doc_type = 'purchase_order' AND (d.id = ? OR d.doc_number = ?) LIMIT 1`,
+        [ctx.profileId, poRef, poRef]
+      );
+      if (headers.length === 0) throw new Error(`Purchase order '${poRef}' not found`);
+      const header = headers[0];
+      const lines = await query(
+        `SELECT l.id, l.item_id, i.name as item_name, l.qty, COALESCE(l.qty_fulfilled, 0) as qty_fulfilled,
+                COALESCE(l.qty_billed, 0) as qty_billed, l.unit_price, l.line_total
+         FROM shop_document_lines l
+         LEFT JOIN shop_items i ON i.id = l.item_id AND i.profile_id = l.profile_id
+         WHERE l.profile_id = ? AND l.document_id = ? ORDER BY l.sort_order ASC`,
+        [ctx.profileId, header.id]
+      );
+      return { header, lines };
+    }
+  },
+  {
+    name: "po_create_draft",
+    domain: "shop",
+    description: "Create a draft purchase order (never approves, sends, or posts).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        vendor_id: { type: "string", description: "Vendor ID in shop_vendors." },
+        notes: { type: "string", description: "Optional notes." },
+        lines: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              item_id: { type: "string" },
+              qty: { type: "number" },
+              unit_price: { type: "number" },
+              tax_rate_pct: { type: "number" }
+            },
+            required: ["item_id", "qty", "unit_price"]
+          }
+        }
+      },
+      required: ["vendor_id", "lines"]
+    },
+    handler: async (args, ctx) => {
+      const vendorId = String(args.vendor_id || "").trim();
+      const lines = Array.isArray(args.lines) ? args.lines : [];
+      if (!vendorId || lines.length === 0) throw new Error("vendor_id and non-empty lines are required");
+      const maxRows = await query(
+        `SELECT COALESCE(MAX(CAST(SUBSTR(doc_number, 4) AS INTEGER)), 0) as m
+         FROM shop_documents WHERE profile_id = ? AND doc_type = 'purchase_order' AND doc_number LIKE 'PO-%'`,
+        [ctx.profileId]
+      );
+      const nextNo = Number(maxRows[0]?.m || 0) + 1;
+      const docNumber = `PO-${String(nextNo).padStart(4, "0")}`;
+      const docId = generateId("po");
+      const now = Math.floor(Date.now() / 1e3);
+      let grandTotal = 0;
+      for (const l of lines) {
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const tx = Number(l.tax_rate_pct || 0);
+        grandTotal += q * p * (1 + tx / 100);
+      }
+      await execute(
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, doc_date, vendor_id, channel, status, subtotal, taxable_amt, grand_total, amount_paid, amount_due, notes, created_at, updated_at)
+         VALUES (?, ?, 'purchase_order', ?, ?, ?, 'dashboard', 'draft', ?, ?, ?, 0, ?, ?, ?, ?)`,
+        [docId, ctx.profileId, docNumber, now, vendorId, grandTotal, grandTotal, grandTotal, grandTotal, args.notes || null, now, now]
+      );
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const txPct = Number(l.tax_rate_pct || 0);
+        const txb = q * p;
+        const txAmt = txb * txPct / 100;
+        await execute(
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, qty, unit_price, unit_cost, taxable_amt, tax_rate_pct, tax_amount, line_total, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [generateId("docl"), ctx.profileId, docId, String(l.item_id), q, p, p, txb, txPct, txAmt, txb + txAmt, i]
+        );
+      }
+      return { id: docId, doc_number: docNumber, status: "draft", grand_total: grandTotal };
+    }
+  },
+  {
+    name: "sales_order_create_draft",
+    domain: "shop",
+    description: "Create a draft sales order (never confirms or invoices).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        customer_id: { type: "string", description: "Customer ID in shop_customers." },
+        customer_po_number: { type: "string", description: "Customer's PO reference number." },
+        notes: { type: "string", description: "Optional notes." },
+        lines: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              item_id: { type: "string" },
+              qty: { type: "number" },
+              unit_price: { type: "number" },
+              tax_rate_pct: { type: "number" }
+            },
+            required: ["item_id", "qty", "unit_price"]
+          }
+        }
+      },
+      required: ["customer_id", "lines"]
+    },
+    handler: async (args, ctx) => {
+      const customerId = String(args.customer_id || "").trim();
+      const lines = Array.isArray(args.lines) ? args.lines : [];
+      if (!customerId || lines.length === 0) throw new Error("customer_id and non-empty lines are required");
+      const maxRows = await query(
+        `SELECT COALESCE(MAX(CAST(SUBSTR(doc_number, 4) AS INTEGER)), 0) as m
+         FROM shop_documents WHERE profile_id = ? AND doc_type = 'sales_order' AND doc_number LIKE 'SO-%'`,
+        [ctx.profileId]
+      );
+      const nextNo = Number(maxRows[0]?.m || 0) + 1;
+      const docNumber = `SO-${String(nextNo).padStart(4, "0")}`;
+      const docId = generateId("so");
+      const now = Math.floor(Date.now() / 1e3);
+      let grandTotal = 0;
+      for (const l of lines) {
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const tx = Number(l.tax_rate_pct || 0);
+        grandTotal += q * p * (1 + tx / 100);
+      }
+      await execute(
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, doc_date, customer_id, channel, service_mode, status, subtotal, taxable_amt, grand_total, amount_paid, amount_due, notes, created_at, updated_at)
+         VALUES (?, ?, 'sales_order', ?, ?, ?, 'wholesale', 'delivery', 'draft', ?, ?, ?, 0, ?, ?, ?, ?)`,
+        [docId, ctx.profileId, docNumber, now, customerId, grandTotal, grandTotal, grandTotal, grandTotal, args.notes || null, now, now]
+      );
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const txPct = Number(l.tax_rate_pct || 0);
+        const txb = q * p;
+        const txAmt = txb * txPct / 100;
+        await execute(
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, qty, unit_price, taxable_amt, tax_rate_pct, tax_amount, line_total, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [generateId("docl"), ctx.profileId, docId, String(l.item_id), q, p, txb, txPct, txAmt, txb + txAmt, i]
+        );
+      }
+      return { id: docId, doc_number: docNumber, status: "draft", grand_total: grandTotal };
+    }
+  },
+  {
+    name: "intake_list",
+    domain: "shop",
+    description: "List PO Desk document intake queue items.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", description: "Optional status filter (extracting, extracted, review, approved, rejected, failed)." },
+        limit: { type: "integer", description: "Max rows (default 50)." }
+      }
+    },
+    handler: async (args, ctx) => {
+      const status = args.status && String(args.status).trim() !== "all" ? String(args.status).trim() : null;
+      const limit = Math.min(Math.max(Number(args.limit || 50), 1), 200);
+      const rows = await query(
+        `SELECT id, kind, source, status, policy_decision, party_id, document_id, error, created_at
+         FROM shop_intake WHERE profile_id = ? AND (? IS NULL OR status = ?)
+         ORDER BY created_at DESC LIMIT ?`,
+        [ctx.profileId, status, status, limit]
+      );
+      return { count: rows.length, items: rows };
+    }
+  },
+  {
+    name: "intake_get",
+    domain: "shop",
+    description: "Get a single PO Desk document intake row with extracted/prepared JSON and warnings.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        intake_id: { type: "string" }
+      },
+      required: ["intake_id"]
+    },
+    handler: async (args, ctx) => {
+      const id = String(args.intake_id || "").trim();
+      if (!id) throw new Error("Missing required field: intake_id");
+      const rows = await query(
+        `SELECT id, kind, source, status, extracted_json, prepared_json, warnings_json, party_id, document_id, policy_decision, error
+         FROM shop_intake WHERE profile_id = ? AND id = ? LIMIT 1`,
+        [ctx.profileId, id]
+      );
+      if (rows.length === 0) throw new Error(`Intake '${id}' not found`);
+      return rows[0];
+    }
+  },
+  {
+    name: "doc_match_check",
+    domain: "shop",
+    description: "Run a read-only 2-way/3-way match check on a vendor bill against its PO and receipts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        bill_id: { type: "string", description: "Vendor bill document ID." }
+      },
+      required: ["bill_id"]
+    },
+    handler: async (args, ctx) => {
+      const billId = String(args.bill_id || "").trim();
+      if (!billId) throw new Error("Missing required field: bill_id");
+      const bills = await query(
+        `SELECT id, doc_number, parent_id, grand_total, status FROM shop_documents
+         WHERE profile_id = ? AND id = ? AND doc_type = 'vendor_bill' LIMIT 1`,
+        [ctx.profileId, billId]
+      );
+      if (bills.length === 0) throw new Error(`Vendor bill '${billId}' not found`);
+      const bill = bills[0];
+      const billLines = await query(
+        `SELECT id, item_id, source_line_id, qty, unit_price FROM shop_document_lines
+         WHERE profile_id = ? AND document_id = ?`,
+        [ctx.profileId, billId]
+      );
+      if (!bill.parent_id) {
+        return { bill_id: billId, bill_number: bill.doc_number, po_id: null, overall_status: "pass", lines: billLines };
+      }
+      const poLines = await query(
+        `SELECT id, item_id, qty, COALESCE(qty_fulfilled, 0) as qty_fulfilled, COALESCE(qty_billed, 0) as qty_billed, unit_price
+         FROM shop_document_lines WHERE profile_id = ? AND document_id = ?`,
+        [ctx.profileId, bill.parent_id]
+      );
+      const poById = new Map(poLines.map((l) => [l.id, l]));
+      const poByItem = new Map(poLines.map((l) => [l.item_id, l]));
+      let overall = "pass";
+      const checked = billLines.map((bl) => {
+        const pl = bl.source_line_id && poById.get(bl.source_line_id) || poByItem.get(bl.item_id);
+        if (!pl) {
+          overall = "exception";
+          return { bill_line_id: bl.id, item_id: bl.item_id, status: "exception", reason: "Not on PO" };
+        }
+        const qtyOk = Number(pl.qty_billed) + Number(bl.qty) <= Number(pl.qty_fulfilled) + 5e-3;
+        const priceOk = Math.abs(Number(bl.unit_price) - Number(pl.unit_price)) <= 5e-3;
+        if (!qtyOk || !priceOk) overall = "exception";
+        return { bill_line_id: bl.id, item_id: bl.item_id, ordered_qty: pl.qty, received_qty: pl.qty_fulfilled, bill_qty: bl.qty, po_unit_price: pl.unit_price, bill_unit_price: bl.unit_price, qty_ok: qtyOk, price_ok: priceOk, status: qtyOk && priceOk ? "pass" : "exception" };
+      });
+      return { bill_id: billId, bill_number: bill.doc_number, po_id: bill.parent_id, overall_status: overall, lines: checked };
+    }
   }
 ];
+
+// src/tools/approval-audit.ts
+function normalizeNewlines(s) {
+  return s.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+function canonicalizeValue(val) {
+  if (Array.isArray(val)) return val.map(canonicalizeValue);
+  if (typeof val === "string") return normalizeNewlines(val);
+  if (val && typeof val === "object") {
+    const out = {};
+    for (const k of Object.keys(val).sort()) {
+      const v = val[k];
+      if (v !== void 0) {
+        out[k] = canonicalizeValue(v);
+      }
+    }
+    return out;
+  }
+  return val;
+}
+async function sha256Hex(input) {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function isMissingColumnError(err, col) {
+  const msg = String(err?.message || err || "").toLowerCase();
+  if (!msg.includes("no column named") && !msg.includes("no such column")) return false;
+  return col ? msg.includes(col.toLowerCase()) : true;
+}
+function parseCanonicalAddrList(raw) {
+  if (!raw) return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  let items = [];
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      items = parsed.filter((v) => typeof v === "string").map((v) => v.trim().toLowerCase()).filter(Boolean);
+    } else {
+      items = trimmed.split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
+    }
+  } catch {
+    items = trimmed.split(",").map((p) => p.trim().toLowerCase()).filter(Boolean);
+  }
+  return Array.from(new Set(items)).sort();
+}
+async function recordApprovalHistorySafe(opts) {
+  const histId = `aprh_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const nowSec = Math.floor(Date.now() / 1e3);
+  try {
+    await execute(
+      `INSERT INTO approval_history
+         (id, profile_id, approval_type, source_task_id, entity_table, entity_id,
+          decision, actor_name, decided_at, content_version, content_sha256,
+          snapshot_json, reason, source_channel, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        histId,
+        opts.profileId,
+        opts.approvalType,
+        opts.sourceTaskId,
+        opts.entityTable,
+        opts.entityId,
+        opts.decision || "requested",
+        opts.actorName,
+        nowSec,
+        opts.contentVersion,
+        opts.contentSha256,
+        opts.snapshotJson,
+        opts.reason ?? null,
+        opts.sourceChannel || "mcp_agent",
+        nowSec
+      ]
+    );
+    return histId;
+  } catch {
+    return null;
+  }
+}
+async function buildEmailSnapshotFromDb(profileId, messageId, includeSendAfter, overrideSendAfter) {
+  let rows;
+  try {
+    rows = await query(
+      `SELECT mailbox_id, from_addr, to_addrs, cc_addrs, subject, body_text, body_html, send_after,
+              COALESCE(content_version, 1) AS content_version
+       FROM inbox_messages WHERE id = ? AND profile_id = ? LIMIT 1`,
+      [messageId, profileId]
+    );
+  } catch (err) {
+    if (!isMissingColumnError(err, "content_version")) throw err;
+    rows = await query(
+      `SELECT mailbox_id, from_addr, to_addrs, cc_addrs, subject, body_text, body_html, send_after,
+              1 AS content_version
+       FROM inbox_messages WHERE id = ? AND profile_id = ? LIMIT 1`,
+      [messageId, profileId]
+    );
+  }
+  const r = rows[0];
+  if (!r) return null;
+  let attRows = [];
+  try {
+    attRows = await query(
+      "SELECT id FROM inbox_attachments WHERE message_id = ? AND profile_id = ? LIMIT 1",
+      [messageId, profileId]
+    );
+  } catch {
+  }
+  const hasAttachments = attRows.length > 0;
+  const sendAfterVal = includeSendAfter ? overrideSendAfter !== void 0 ? overrideSendAfter : r.send_after ?? null : null;
+  const map = {
+    attachments: [],
+    body_html: normalizeNewlines(String(r.body_html ?? "")),
+    body_text: normalizeNewlines(String(r.body_text ?? "")),
+    cc_addrs: parseCanonicalAddrList(r.cc_addrs),
+    from_addr: String(r.from_addr ?? "").trim().toLowerCase(),
+    mailbox_id: String(r.mailbox_id ?? "").trim(),
+    send_after: sendAfterVal,
+    subject: normalizeNewlines(String(r.subject ?? "")).trim(),
+    to_addrs: parseCanonicalAddrList(r.to_addrs)
+  };
+  const snapshotJson = JSON.stringify(map);
+  return {
+    contentVersion: Number(r.content_version ?? 1),
+    snapshotJson,
+    sha256: await sha256Hex(snapshotJson),
+    hasAttachments
+  };
+}
+async function markInboxMessageApprovalRequestSafe(profileId, messageId, requestSha256, requestHistoryId) {
+  try {
+    await execute(
+      `UPDATE inbox_messages
+       SET approval_required = 1,
+           request_sha256 = ?,
+           request_history_id = ?,
+           updated_at = strftime('%s','now')
+       WHERE id = ? AND profile_id = ?`,
+      [requestSha256, requestHistoryId, messageId, profileId]
+    );
+  } catch {
+  }
+}
+async function buildArtifactSnapshotFromDb(profileId, artifactId, targetSlug) {
+  let rows;
+  try {
+    rows = await query(
+      `SELECT id, name, COALESCE(description,'') AS description, type, COALESCE(slug,'') AS slug, html,
+              COALESCE(css,'') AS css, COALESCE(js,'') AS js, COALESCE(metadata,'{}') AS metadata,
+              COALESCE(export_url,'') AS export_url, COALESCE(rev,1) AS rev,
+              COALESCE(content_version,1) AS content_version
+       FROM artifacts WHERE profile_id = ? AND id = ? LIMIT 1`,
+      [profileId, artifactId]
+    );
+  } catch (err) {
+    if (!isMissingColumnError(err, "content_version")) throw err;
+    rows = await query(
+      `SELECT id, name, COALESCE(description,'') AS description, type, COALESCE(slug,'') AS slug, html,
+              COALESCE(css,'') AS css, COALESCE(js,'') AS js, COALESCE(metadata,'{}') AS metadata,
+              COALESCE(export_url,'') AS export_url, COALESCE(rev,1) AS rev,
+              1 AS content_version
+       FROM artifacts WHERE profile_id = ? AND id = ? LIMIT 1`,
+      [profileId, artifactId]
+    );
+  }
+  const r = rows[0];
+  if (!r) return null;
+  const exportUrl = String(r.export_url ?? "");
+  const hasExportUrl = exportUrl.trim().length > 0;
+  const rev = Number(r.rev ?? 1);
+  const cver = Number(r.content_version ?? 1);
+  const contentVersion = Math.max(rev, cver);
+  const map = {
+    css: normalizeNewlines(String(r.css ?? "")),
+    description: normalizeNewlines(String(r.description ?? "")),
+    export_sha256: null,
+    export_url: exportUrl,
+    html: normalizeNewlines(String(r.html ?? "")),
+    id: String(r.id ?? ""),
+    js: normalizeNewlines(String(r.js ?? "")),
+    metadata: String(r.metadata ?? "{}"),
+    name: normalizeNewlines(String(r.name ?? "")),
+    slug: String(targetSlug ?? r.slug ?? ""),
+    type: String(r.type ?? "")
+  };
+  const snapshotJson = JSON.stringify(map);
+  return {
+    contentVersion,
+    snapshotJson,
+    sha256: await sha256Hex(snapshotJson),
+    hasExportUrl
+  };
+}
+async function loadCrmTargetState(profileId, tool, args) {
+  if (tool === "crm_update_deal_stage") {
+    const did = String(args.deal_id ?? args.id ?? "").trim();
+    if (!did) return null;
+    try {
+      const rows = await query(
+        `SELECT id, title, stage, COALESCE(value_cents, 0) AS value_cents, COALESCE(currency, 'usd') AS currency
+         FROM crm_deals WHERE profile_id = ? AND id = ? LIMIT 1`,
+        [profileId, did]
+      );
+      const r = rows[0];
+      if (!r) return null;
+      return {
+        currency: String(r.currency ?? "usd"),
+        id: String(r.id ?? ""),
+        stage: String(r.stage ?? ""),
+        title: String(r.title ?? ""),
+        value_cents: Number(r.value_cents ?? 0)
+      };
+    } catch {
+      return null;
+    }
+  }
+  if (tool === "crm_merge_contacts") {
+    const pId = String(args.primary_id ?? args.primary_contact_id ?? "").trim();
+    const sId = String(args.duplicate_id ?? args.secondary_contact_id ?? "").trim();
+    if (!pId || !sId) return null;
+    const out = {};
+    for (const [k, cid] of [
+      ["primary", pId],
+      ["duplicate", sId]
+    ]) {
+      try {
+        const rows = await query(
+          `SELECT id, COALESCE(first_name,'') AS first_name, COALESCE(last_name,'') AS last_name,
+                  COALESCE(email,'') AS email, COALESCE(phone,'') AS phone
+           FROM crm_contacts WHERE profile_id = ? AND id = ? LIMIT 1`,
+          [profileId, cid]
+        );
+        const r = rows[0];
+        if (r) {
+          out[k] = {
+            email: String(r.email ?? ""),
+            first_name: String(r.first_name ?? ""),
+            id: String(r.id ?? ""),
+            last_name: String(r.last_name ?? ""),
+            phone: String(r.phone ?? "")
+          };
+        }
+      } catch {
+      }
+    }
+    return out;
+  }
+  return null;
+}
+async function buildProposalSnapshot(tool, args, targetState) {
+  const map = {
+    args: canonicalizeValue(args)
+  };
+  if (targetState) {
+    map.target = canonicalizeValue(targetState);
+  }
+  map.tool = tool.trim();
+  const snapshotJson = JSON.stringify(map);
+  return { snapshotJson, sha256: await sha256Hex(snapshotJson) };
+}
 
 // src/tools/crm.ts
 function nowTs() {
@@ -1290,7 +2354,31 @@ async function queueApprovalItem(profileId, tool, title, args, reason, sources, 
   }
   const taskId = generateId("apr");
   const now = nowTs();
-  const payload = JSON.stringify({ tool, args, reason, sources, cooldown_key: idemKey });
+  const targetState = await loadCrmTargetState(profileId, tool, args);
+  const { snapshotJson, sha256 } = await buildProposalSnapshot(tool, args, targetState);
+  const reqHistoryId = await recordApprovalHistorySafe({
+    profileId,
+    approvalType: "crm_approval",
+    sourceTaskId: taskId,
+    entityTable: "agent_tasks",
+    entityId: sourceId || taskId,
+    actorName: "CRM MCP Agent",
+    contentVersion: 1,
+    contentSha256: sha256,
+    snapshotJson,
+    reason,
+    sourceChannel: "mcp_agent"
+  });
+  const payload = JSON.stringify({
+    tool,
+    args,
+    reason,
+    sources,
+    cooldown_key: idemKey,
+    content_version: 1,
+    request_sha256: sha256,
+    request_history_id: reqHistoryId
+  });
   await execute(
     `INSERT OR IGNORE INTO agent_tasks
      (id, agent_id, profile_id, title, input, status, task_type, source_id, idempotency_key, created_at, updated_at)
@@ -1303,7 +2391,9 @@ async function queueApprovalItem(profileId, tool, title, args, reason, sources, 
     action: tool,
     title,
     reason,
-    sources
+    sources,
+    content_version: 1,
+    request_sha256: sha256
   };
 }
 async function loadBrandVoice(profileId) {
@@ -3339,8 +4429,7 @@ var contentTools = [
       const newHidden = parseBoolFlag(args.hidden) ?? null;
       const newHideAuthor = parseBoolFlag(args.hide_author) ?? null;
       const newArchived = parseBoolFlag(args.archived) ?? null;
-      await execute(
-        `UPDATE content SET
+      const contentUpdateSql = (withVersion) => `UPDATE content SET
            updated_by         = ?,
            cms_id             = COALESCE(?, cms_id),
            category_id        = COALESCE(?, category_id),
@@ -3368,43 +4457,48 @@ var contentTools = [
            hide_author        = COALESCE(?, hide_author),
            archived           = COALESCE(?, archived),
            archived_at        = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,
-           order_index        = COALESCE(?, order_index),
+           order_index        = COALESCE(?, order_index),${withVersion ? "\n           content_version    = COALESCE(content_version, 1) + 1," : ""}
            updated_at         = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-         WHERE id = ? AND profile_id = ?`,
-        [
-          AGENT_USER_ID,
-          targetHub?.id ?? null,
-          targetHub?.category_id ?? null,
-          newCol?.id ?? null,
-          optionalStr(args, ["title"]) ?? null,
-          optionalStr(args, ["subtitle"]) ?? null,
-          newSlug,
-          newBody,
-          newWc,
-          newRt,
-          optionalStr(args, ["excerpt", "description"]) ?? null,
-          optionalStr(args, ["ai_summary"]) ?? null,
-          optionalStr(args, ["hero_image_url"]) ?? null,
-          optionalStr(args, ["media_id"]) ?? null,
-          optionalStr(args, ["cta_button_text"]) ?? null,
-          optionalStr(args, ["cta_button_url"]) ?? null,
-          args.additional_details !== void 0 ? normalizeAdditionalDetails(args.additional_details) : null,
-          args.faqs !== void 0 || args.faq !== void 0 ? normalizeFaqs(args.faqs ?? args.faq) : null,
-          optionalStr(args, ["seo_title"]) ?? null,
-          optionalStr(args, ["seo_description", "description"]) ?? null,
-          optionalStr(args, ["seo_keywords"]) ?? null,
-          optionalStr(args, ["date"]) ?? null,
-          newPub,
-          newHidden,
-          newHideAuthor,
-          newArchived,
-          newArchived,
-          newArchived,
-          newOrd,
-          existing.id,
-          ctx.profileId
-        ]
-      );
+         WHERE id = ? AND profile_id = ?`;
+      const contentUpdateParams = [
+        AGENT_USER_ID,
+        targetHub?.id ?? null,
+        targetHub?.category_id ?? null,
+        newCol?.id ?? null,
+        optionalStr(args, ["title"]) ?? null,
+        optionalStr(args, ["subtitle"]) ?? null,
+        newSlug,
+        newBody,
+        newWc,
+        newRt,
+        optionalStr(args, ["excerpt", "description"]) ?? null,
+        optionalStr(args, ["ai_summary"]) ?? null,
+        optionalStr(args, ["hero_image_url"]) ?? null,
+        optionalStr(args, ["media_id"]) ?? null,
+        optionalStr(args, ["cta_button_text"]) ?? null,
+        optionalStr(args, ["cta_button_url"]) ?? null,
+        args.additional_details !== void 0 ? normalizeAdditionalDetails(args.additional_details) : null,
+        args.faqs !== void 0 || args.faq !== void 0 ? normalizeFaqs(args.faqs ?? args.faq) : null,
+        optionalStr(args, ["seo_title"]) ?? null,
+        optionalStr(args, ["seo_description", "description"]) ?? null,
+        optionalStr(args, ["seo_keywords"]) ?? null,
+        optionalStr(args, ["date"]) ?? null,
+        newPub,
+        newHidden,
+        newHideAuthor,
+        newArchived,
+        newArchived,
+        newArchived,
+        newOrd,
+        existing.id,
+        ctx.profileId
+      ];
+      try {
+        await execute(contentUpdateSql(true), contentUpdateParams);
+      } catch (err) {
+        if (!isMissingColumnError(err, "content_version")) throw err;
+        await execute(contentUpdateSql(false), contentUpdateParams);
+      }
       const getDef = contentTools.find((t) => t.name === "content_get");
       const updated = await getDef.handler({ content_id_or_slug: existing.id, include_archived: true }, ctx);
       return {
@@ -3684,8 +4778,7 @@ var contentTools = [
           newParentId = p.id;
         }
       }
-      await execute(
-        `UPDATE collections SET
+      const collectionUpdateSql = (withVersion) => `UPDATE collections SET
            profile_id    = ?,
            parent_id     = CASE WHEN ? = 1 THEN NULL ELSE COALESCE(?, parent_id) END,
            title         = COALESCE(?, title),
@@ -3698,30 +4791,35 @@ var contentTools = [
            sort_order    = COALESCE(?, sort_order),
            archived      = COALESCE(?, archived),
            is_active     = CASE WHEN ? = 1 THEN 0 WHEN ? = 0 THEN 1 ELSE is_active END,
-           archived_at   = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,
+           archived_at   = CASE WHEN ? = 1 THEN strftime('%s','now') WHEN ? = 0 THEN NULL ELSE archived_at END,${withVersion ? "\n           content_version = COALESCE(content_version, 1) + 1," : ""}
            updated_at    = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-         WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`,
-        [
-          ctx.profileId,
-          clearParent ? 1 : 0,
-          newParentId,
-          optionalStr(args, ["title", "name"]) ?? null,
-          newSlug,
-          optionalStr(args, ["description"]) ?? null,
-          optionalStr(args, ["icon"]) ?? null,
-          hintHub?.category_id ?? null,
-          hintHub?.slug ?? null,
-          newOrd,
-          newOrd,
-          newArchived,
-          newArchived,
-          newArchived,
-          newArchived,
-          newArchived,
-          existing.id,
-          ctx.profileId
-        ]
-      );
+         WHERE id = ? AND (profile_id = ? OR profile_id IS NULL)`;
+      const collectionUpdateParams = [
+        ctx.profileId,
+        clearParent ? 1 : 0,
+        newParentId,
+        optionalStr(args, ["title", "name"]) ?? null,
+        newSlug,
+        optionalStr(args, ["description"]) ?? null,
+        optionalStr(args, ["icon"]) ?? null,
+        hintHub?.category_id ?? null,
+        hintHub?.slug ?? null,
+        newOrd,
+        newOrd,
+        newArchived,
+        newArchived,
+        newArchived,
+        newArchived,
+        newArchived,
+        existing.id,
+        ctx.profileId
+      ];
+      try {
+        await execute(collectionUpdateSql(true), collectionUpdateParams);
+      } catch (err) {
+        if (!isMissingColumnError(err, "content_version")) throw err;
+        await execute(collectionUpdateSql(false), collectionUpdateParams);
+      }
       const rows = await query(
         `SELECT id, parent_id, title, slug, description, icon, category_id, category_slug, COALESCE(order_index, sort_order, 0) AS ord, sort_order, COALESCE(archived, 0) AS archived
          FROM collections WHERE id = ? LIMIT 1`,
@@ -7097,21 +8195,34 @@ var pagesTools = [
       const now = Math.floor(Date.now() / 1e3);
       const baseParams = [...params];
       const baseUpdates = [...updates];
-      updates.push("updated_at = ?", "updated_by = ?");
-      params.push(now, "agent", profileId, pageId);
+      const versionedUpdates = [...updates, "content_version = COALESCE(content_version, 1) + 1", "updated_at = ?", "updated_by = ?"];
+      const versionedParams = [...params, now, "agent", profileId, pageId];
       try {
         await execute(
-          `UPDATE pages SET ${updates.join(", ")} WHERE profile_id = ? AND id = ?`,
-          params
+          `UPDATE pages SET ${versionedUpdates.join(", ")} WHERE profile_id = ? AND id = ?`,
+          versionedParams
         );
       } catch (err) {
-        if (String(err?.message || err).includes("no column named updated_by")) {
-          baseUpdates.push("updated_at = ?");
-          baseParams.push(now, profileId, pageId);
-          await execute(
-            `UPDATE pages SET ${baseUpdates.join(", ")} WHERE profile_id = ? AND id = ?`,
-            baseParams
-          );
+        if (isMissingColumnError(err, "content_version") || isMissingColumnError(err, "updated_by")) {
+          try {
+            updates.push("updated_at = ?", "updated_by = ?");
+            params.push(now, "agent", profileId, pageId);
+            await execute(
+              `UPDATE pages SET ${updates.join(", ")} WHERE profile_id = ? AND id = ?`,
+              params
+            );
+          } catch (err2) {
+            if (isMissingColumnError(err2, "updated_by")) {
+              baseUpdates.push("updated_at = ?");
+              baseParams.push(now, profileId, pageId);
+              await execute(
+                `UPDATE pages SET ${baseUpdates.join(", ")} WHERE profile_id = ? AND id = ?`,
+                baseParams
+              );
+            } else {
+              throw err2;
+            }
+          }
         } else {
           throw err;
         }
@@ -8142,11 +9253,36 @@ var inboxTools = [
       if (!canScheduleDirectly) {
         const taskId = generateId("task");
         const idem = `sched:${msgId}:${sendAfter}`;
+        const snap = await buildEmailSnapshotFromDb(profileId, msgId, true, sendAfter);
+        const canHash = snap !== null && !snap.hasAttachments;
+        const reqHistoryId = canHash ? await recordApprovalHistorySafe({
+          profileId,
+          approvalType: "email_scheduled_send",
+          sourceTaskId: taskId,
+          entityTable: "inbox_messages",
+          entityId: msgId,
+          actorName: ctx.agentName || "MCP Agent",
+          contentVersion: snap.contentVersion,
+          contentSha256: snap.sha256,
+          snapshotJson: snap.snapshotJson,
+          sourceChannel: "mcp_agent"
+        }) : null;
+        await markInboxMessageApprovalRequestSafe(
+          profileId,
+          msgId,
+          canHash ? snap.sha256 : null,
+          reqHistoryId
+        );
         const payload = JSON.stringify({
           message_id: msgId,
           mailbox_id: r.mailbox_id,
           send_after: sendAfter,
-          subject: r.subject || ""
+          subject: r.subject || "",
+          ...canHash ? {
+            content_version: snap.contentVersion,
+            request_sha256: snap.sha256,
+            request_history_id: reqHistoryId
+          } : {}
         });
         const title = r.subject?.trim() ? `Approve scheduled send: ${r.subject.trim()}` : `Approve scheduled send for draft ${msgId}`;
         const now = Math.floor(Date.now() / 1e3);
@@ -8160,6 +9296,10 @@ var inboxTools = [
           message_id: msgId,
           send_after: sendAfter,
           task_id: taskId,
+          ...canHash ? {
+            content_version: snap.contentVersion,
+            request_sha256: snap.sha256
+          } : {},
           status: "awaiting_approval"
         };
       }
@@ -8859,20 +9999,58 @@ var inboxTools = [
       }
       const taskId = generateId("task");
       const now = Math.floor(Date.now() / 1e3);
+      const snap = await buildEmailSnapshotFromDb(ctx.profileId, msgId, false);
+      const canHash = snap !== null && !snap.hasAttachments;
+      const reqHistoryId = canHash ? await recordApprovalHistorySafe({
+        profileId: ctx.profileId,
+        approvalType: "email_send",
+        sourceTaskId: taskId,
+        entityTable: "inbox_messages",
+        entityId: msgId,
+        actorName: ctx.agentName || "MCP Agent",
+        contentVersion: snap.contentVersion,
+        contentSha256: snap.sha256,
+        snapshotJson: snap.snapshotJson,
+        sourceChannel: "mcp_agent"
+      }) : null;
+      await markInboxMessageApprovalRequestSafe(
+        ctx.profileId,
+        msgId,
+        canHash ? snap.sha256 : null,
+        reqHistoryId
+      );
       await execute(
         "INSERT OR IGNORE INTO agent_tasks (id, agent_id, profile_id, title, input, status, task_type, source_id, idempotency_key, created_at, updated_at) VALUES (?, 'inbox', ?, ?, ?, 'awaiting_approval', 'inbox_propose_send', ?, ?, ?, ?)",
         [
           taskId,
           ctx.profileId,
           r.subject ? `Approve & send: ${r.subject}` : `Approve & send draft ${msgId}`,
-          JSON.stringify({ message_id: msgId, mailbox_id: r.mailbox_id, to_addrs: recipients, subject: r.subject }),
+          JSON.stringify({
+            message_id: msgId,
+            mailbox_id: r.mailbox_id,
+            to_addrs: recipients,
+            subject: r.subject,
+            ...canHash ? {
+              content_version: snap.contentVersion,
+              request_sha256: snap.sha256,
+              request_history_id: reqHistoryId
+            } : {}
+          }),
           msgId,
           `send:${msgId}`,
           now,
           now
         ]
       );
-      return { message_id: msgId, task_id: taskId, status: "awaiting_approval" };
+      return {
+        message_id: msgId,
+        task_id: taskId,
+        ...canHash ? {
+          content_version: snap.contentVersion,
+          request_sha256: snap.sha256
+        } : {},
+        status: "awaiting_approval"
+      };
     }
   },
   {
@@ -11873,25 +13051,39 @@ var artifactTools = [
       const nextCmsSlug = typeof args.cms_slug === "string" ? args.cms_slug.trim() || null : args.cms_slug === null ? null : current.cms_slug;
       const nextMeta = args.metadata !== void 0 ? typeof args.metadata === "string" ? args.metadata.trim() || "{}" : JSON.stringify(args.metadata || {}) : current.metadata;
       const nextUpdatedBy = typeof args.updated_by === "string" && args.updated_by.trim() ? args.updated_by.trim() : typeof args.agent_id === "string" && args.agent_id.trim() ? args.agent_id.trim() : "agent";
-      const res = await execute(
-        `UPDATE artifacts
-         SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
-             updated_by = ?, export_url = NULL, rev = rev + 1, updated_at = strftime('%s','now')
-         WHERE id = ? AND profile_id = ? AND rev = ?`,
-        [
-          nextHtml,
-          nextName,
-          nextDesc,
-          nextDomain,
-          nextCmsId,
-          nextCmsSlug,
-          nextMeta,
-          nextUpdatedBy,
-          current.id,
-          ctx.profileId,
-          baseRev
-        ]
-      );
+      const artEditParams = [
+        nextHtml,
+        nextName,
+        nextDesc,
+        nextDomain,
+        nextCmsId,
+        nextCmsSlug,
+        nextMeta,
+        nextUpdatedBy,
+        current.id,
+        ctx.profileId,
+        baseRev
+      ];
+      let res;
+      try {
+        res = await execute(
+          `UPDATE artifacts
+           SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
+               updated_by = ?, export_url = NULL, rev = rev + 1, content_version = COALESCE(content_version, 1) + 1,
+               updated_at = strftime('%s','now')
+           WHERE id = ? AND profile_id = ? AND rev = ?`,
+          artEditParams
+        );
+      } catch (err) {
+        if (!isMissingColumnError(err, "content_version")) throw err;
+        res = await execute(
+          `UPDATE artifacts
+           SET prev_html = html, html = ?, name = ?, description = ?, domain = ?, cms_id = ?, cms_slug = ?, metadata = ?,
+               updated_by = ?, export_url = NULL, rev = rev + 1, updated_at = strftime('%s','now')
+           WHERE id = ? AND profile_id = ? AND rev = ?`,
+          artEditParams
+        );
+      }
       if (res.rowsAffected === 0) {
         const latestRows = await query(
           `SELECT id, profile_id, COALESCE(user_id, 'owner') AS user_id, updated_by, name, description, type, domain, cms_id, cms_slug,
@@ -11972,11 +13164,31 @@ var artifactTools = [
       const reason = typeof args.reason === "string" && args.reason.trim() ? args.reason.trim() : "Agent requested public share link for artifact";
       const taskId = generateId("apr");
       const title = `Publish ${current.type} '${current.name}'`;
+      const snap = await buildArtifactSnapshotFromDb(ctx.profileId, current.id, targetSlug);
+      const canHash = snap !== null && !snap.hasExportUrl;
+      const reqHistoryId = canHash ? await recordApprovalHistorySafe({
+        profileId: ctx.profileId,
+        approvalType: "artifact_publish",
+        sourceTaskId: taskId,
+        entityTable: "artifacts",
+        entityId: current.id,
+        actorName: ctx.agentName || "MCP Agent",
+        contentVersion: snap.contentVersion,
+        contentSha256: snap.sha256,
+        snapshotJson: snap.snapshotJson,
+        reason,
+        sourceChannel: "mcp_agent"
+      }) : null;
       const payload = JSON.stringify({
         tool: "artifact_publish",
         args: { id: current.id, slug: targetSlug },
         reason,
-        sources: [`artifacts:${current.id}`]
+        sources: [`artifacts:${current.id}`],
+        ...canHash ? {
+          content_version: snap.contentVersion,
+          request_sha256: snap.sha256,
+          request_history_id: reqHistoryId
+        } : {}
       });
       await execute(
         `INSERT INTO agent_tasks
@@ -11992,6 +13204,10 @@ var artifactTools = [
         slug: targetSlug,
         title,
         reason,
+        ...canHash ? {
+          content_version: snap.contentVersion,
+          request_sha256: snap.sha256
+        } : {},
         message: "Publish request queued for human approval in Notifications."
       };
     }
@@ -14234,7 +15450,7 @@ async function startServer(argv = process.argv.slice(2)) {
   const server = new Server(
     {
       name: "io.github.businesskitai/agent",
-      version: "1.0.12"
+      version: "1.0.17"
     },
     {
       capabilities: {

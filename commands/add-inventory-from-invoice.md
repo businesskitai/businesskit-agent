@@ -4,7 +4,7 @@ name: "Receive Stock from Invoice"
 slash: "/add-inventory-from-invoice"
 description: "Scan purchase invoice or PDF to auto-restock items"
 domain_tags: ["shop"]
-required_tools: ["inventory_receive_purchase_invoice"]
+required_tools: ["inventory_get_levels", "inventory_receive_purchase_invoice"]
 ---
 
 # Receive Stock from Invoice (`/add-inventory-from-invoice`)
@@ -12,7 +12,13 @@ required_tools: ["inventory_receive_purchase_invoice"]
 Scan purchase bills, supplier invoices, or OCR text to restock warehouse inventory, calculate selling prices, update purchase costs, and post double-entry accounts payable journal entries.
 
 ## Available Tools
-- `inventory_receive_purchase_invoice(vendor_name: string, line_items: array, invoice_number?: string, invoice_date?: string, payment_method?: string, payment_status?: string)`: Automatically records inward goods receipt and recalculates weighted average costs.
+- `inventory_get_levels(sku?: string)`: **Call first** to inspect existing catalog items (matching names, SKUs, strengths, and pack sizes) before receiving stock.
+- `inventory_receive_purchase_invoice(vendor_name: string, line_items: array, invoice_number?: string, invoice_date?: string, payment_method?: string, payment_status?: string, confirm_create_new?: boolean)`: Automatically records inward goods receipt and recalculates weighted average costs.
+
+## Duplicate-Product Prevention
+1. **Check the catalog first** with `inventory_get_levels` (e.g. brand stem without OCR noise like `(ignore read notes)` or extra punctuation) so you pass existing SKUs/names when a product already exists.
+2. **Respect strength & form**: Never treat `25mg` vs `50mg` or `Tab` vs `Vial` as the same item.
+3. **Confirmation on close matches**: If `inventory_receive_purchase_invoice` throws `NEEDS_PRODUCT_CONFIRMATION`, stop and show the candidate matches to the user rather than guessing — only pass `confirm_create_new: true` after the user explicitly confirms creating a brand-new product.
 
 ## Purchase Line Item Schema
 ```json

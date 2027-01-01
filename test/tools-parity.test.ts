@@ -47,7 +47,7 @@ test('TS allTools covers 100% of Rust desktop registry() tools without drift', (
     const dom = b.match(/domain:\s*"([^"]+)"/)?.[1];
     if (nm && dom) rustTools.set(nm, dom);
   }
-  assert.equal(rustTools.size, 140, `Expected 140 ToolSpecs in Rust registry(), found ${rustTools.size}`);
+  assert.equal(rustTools.size, 147, `Expected 147 ToolSpecs in Rust registry(), found ${rustTools.size}`);
 
   const appOnlyRustTools = new Set(['agent_bot_group_create', 'agent_bot_group_update']);
   const tsByName = new Map(allTools.map((t) => [t.name, t]));

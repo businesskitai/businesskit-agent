@@ -4,7 +4,7 @@ name: "Create New Sale Bill"
 slash: "/create-new-bill"
 description: "Create a sale bill from product name, qty, custom price and discount — or parse a handwritten bill"
 domain_tags: ["shop"]
-required_tools: ["shop_create_new_bill"]
+required_tools: ["inventory_get_levels", "shop_create_new_bill"]
 ---
 
 # Create New Sale Bill (`/create-new-bill`)
@@ -12,7 +12,13 @@ required_tools: ["shop_create_new_bill"]
 Fast point-of-sale (POS) billing. Generate immediate sales receipts from natural language entries, custom rates, item discounts, or by parsing OCR text from handwritten bills.
 
 ## Available Tools
-- `shop_create_new_bill(line_items: array, customer_name?: string, payment_method?: string, payment_status?: string, bill_discount_pct?: number, notes?: string)`: Generates a retail/POS sales bill and updates inventory immediately.
+- `inventory_get_levels(sku?: string)`: **Call first** when billing items by partial/OCR names so existing SKUs and catalog names are matched accurately.
+- `shop_create_new_bill(line_items: array, customer_name?: string, payment_method?: string, payment_status?: string, bill_discount_pct?: number, confirm_create_new?: boolean, notes?: string)`: Generates a retail/POS sales bill and updates inventory immediately.
+
+## Duplicate-Product Prevention
+- Prefer exact SKUs or exact catalog names returned by `inventory_get_levels`.
+- Never merge different strengths (`25mg` vs `50mg`) or dosage forms (`Tab` vs `Amp`/`Vial`).
+- If `shop_create_new_bill` throws `NEEDS_PRODUCT_CONFIRMATION` or `NEEDS_PRODUCT_CREATION`, ask the user to confirm before re-running with the chosen SKU or `confirm_create_new: true`.
 
 ## Line Item Schema
 ```json

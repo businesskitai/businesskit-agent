@@ -20,7 +20,7 @@ export async function startServer(argv: string[] = process.argv.slice(2)): Promi
   const server = new Server(
     {
       name: 'io.github.businesskitai/agent',
-      version: '1.0.12',
+      version: '1.0.17',
     },
     {
       capabilities: {

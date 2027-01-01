@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "count": 140,
+  "count": 147,
   "cli_only_tools": [
     "profile_list",
     "profile_switch"
@@ -38,6 +38,10 @@
           "media_id": {
             "type": "string",
             "description": "Associated media/attachment ID from uploaded invoice document, optional."
+          },
+          "confirm_create_new": {
+            "type": "boolean",
+            "description": "Set true ONLY after user confirms creating a brand-new product when NEEDS_PRODUCT_CONFIRMATION lists similar existing items."
           },
           "default_markup_pct": {
             "type": "number",
@@ -125,6 +129,10 @@
                 "expiry_date": {
                   "type": "string",
                   "description": "Expiry date string (e.g. '2026-12', '12/26'), optional."
+                },
+                "confirm_create_new": {
+                  "type": "boolean",
+                  "description": "Override duplicate guard for this specific line item only after user confirms."
                 }
               },
               "required": [
@@ -391,6 +399,10 @@
             "type": "number",
             "description": "Optional flat bill discount amount."
           },
+          "confirm_create_new": {
+            "type": "boolean",
+            "description": "Set true ONLY after user confirms adding a new product when NEEDS_PRODUCT_CONFIRMATION lists similar catalog items."
+          },
           "notes": {
             "type": "string",
             "description": "Optional bill notes or remarks."
@@ -435,6 +447,10 @@
                 "sku": {
                   "type": "string",
                   "description": "Explicit SKU code if provided."
+                },
+                "confirm_create_new": {
+                  "type": "boolean",
+                  "description": "Override duplicate guard for this specific line item only after user confirms."
                 }
               },
               "required": [
@@ -447,6 +463,232 @@
         },
         "required": [
           "line_items"
+        ]
+      }
+    },
+    {
+      "name": "po_list",
+      "domain": "shop",
+      "description": "List purchase orders for the active profile, optionally filtered by status.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Optional status filter (draft, pending_approval, open, partial, received, closed, cancelled)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows (default 50)."
+          }
+        }
+      }
+    },
+    {
+      "name": "po_get",
+      "domain": "shop",
+      "description": "Get a purchase order header and line items by ID or PO number.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "po_id": {
+            "type": "string",
+            "description": "PO ID or doc_number (e.g. PO-0001)."
+          }
+        },
+        "required": [
+          "po_id"
+        ]
+      }
+    },
+    {
+      "name": "po_create_draft",
+      "domain": "shop",
+      "description": "Create a draft purchase order (never approves, sends, or posts).",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "vendor_id": {
+            "type": "string",
+            "description": "Vendor ID in shop_vendors."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional notes."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "number"
+                },
+                "unit_price": {
+                  "type": "number"
+                },
+                "tax_rate_pct": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "item_id",
+                "qty",
+                "unit_price"
+              ]
+            }
+          }
+        },
+        "required": [
+          "vendor_id",
+          "lines"
+        ]
+      }
+    },
+    {
+      "name": "sales_order_create_draft",
+      "domain": "shop",
+      "description": "Create a draft sales order (never confirms or invoices).",
+      "risk": "draft",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "customer_id": {
+            "type": "string",
+            "description": "Customer ID in shop_customers."
+          },
+          "customer_po_number": {
+            "type": "string",
+            "description": "Customer's PO reference number."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Optional notes."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "item_id": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "number"
+                },
+                "unit_price": {
+                  "type": "number"
+                },
+                "tax_rate_pct": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "item_id",
+                "qty",
+                "unit_price"
+              ]
+            }
+          }
+        },
+        "required": [
+          "customer_id",
+          "lines"
+        ]
+      }
+    },
+    {
+      "name": "intake_list",
+      "domain": "shop",
+      "description": "List PO Desk document intake queue items.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Optional status filter (extracting, extracted, review, approved, rejected, failed)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows (default 50)."
+          }
+        }
+      }
+    },
+    {
+      "name": "intake_get",
+      "domain": "shop",
+      "description": "Get a single PO Desk document intake row with extracted/prepared JSON and warnings.",
+      "risk": "read",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "intake_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "intake_id"
+        ]
+      }
+    },
+    {
+      "name": "doc_match_check",
+      "domain": "shop",
+      "description": "Run a read-only 2-way/3-way match check on a vendor bill against its PO and receipts.",
+      "risk": "write",
+      "surfaces": [
+        "app",
+        "repo",
+        "worker"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "bill_id": {
+            "type": "string",
+            "description": "Vendor bill document ID."
+          }
+        },
+        "required": [
+          "bill_id"
         ]
       }
     },

@@ -458,7 +458,7 @@ test('unattended runs require approval for content_delete, collection_delete, an
     assert.equal(requiresApprovalBeforeAction('content_update', { content_id_or_slug: 'x', status: 'published' }, mode, allowAll, false), true);
   }
   assert.equal(requiresApprovalBeforeAction('content_update', { content_id_or_slug: 'x', title: 'Draft' }, 'ask', {}, false), false);
-  assert.equal(requiresApprovalBeforeAction('shop_create_new_bill', { items: [] }, 'ask', {}, false), false);
+  assert.equal(requiresApprovalBeforeAction('shop_create_new_bill', { items: [] }, 'ask', {}, false), true);
 
   // 3. Bots (even in auto mode!)
   for (const mode of ['ask', 'auto', 'always_ask']) {

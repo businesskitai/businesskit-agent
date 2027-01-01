@@ -3,6 +3,13 @@
 
 import { execute, generateId, generateSku, query } from '../db.js';
 import type { ToolDefinition, ToolContext } from './types.js';
+import {
+  formatCandidateSummary,
+  matchCatalogItem,
+  recordVendorItemAlias,
+  sanitizeCatalogItemName,
+  type MatchedItem,
+} from './shop-match.js';
 
 function parseDateToTimestamp(raw?: unknown): number {
   if (typeof raw === 'string') {
@@ -91,9 +98,10 @@ async function insertUniqueShopItem(opts: {
   price: number;
   costPrice: number;
   mrp?: number;
-}): Promise<string> {
+}): Promise<{ id: string; name: string }> {
+  const cleanName = sanitizeCatalogItemName(opts.name) || opts.name.trim() || 'Item';
   const itemId = generateId('item');
-  const baseSlug = `item-${normalizeSlugBase(opts.name)}`;
+  const baseSlug = `item-${normalizeSlugBase(cleanName)}`;
   const existingSlug = await query<{ id: string }>(
     'SELECT id FROM shop_items WHERE profile_id = ? AND slug = ? LIMIT 1',
     [opts.profileId, baseSlug]
@@ -103,9 +111,9 @@ async function insertUniqueShopItem(opts: {
   await execute(
     `INSERT INTO shop_items (id, profile_id, name, sku, slug, cost_price, price, default_mrp, track_inventory, is_active, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, strftime('%s','now'), strftime('%s','now'))`,
-    [itemId, opts.profileId, opts.name, opts.sku, slug, opts.costPrice, opts.price, opts.mrp || 0]
+    [itemId, opts.profileId, cleanName, opts.sku, slug, opts.costPrice, opts.price, opts.mrp || 0]
   );
-  return itemId;
+  return { id: itemId, name: cleanName };
 }
 
 export const shopTools: ToolDefinition[] = [
@@ -136,6 +144,11 @@ export const shopTools: ToolDefinition[] = [
         media_id: {
           type: 'string',
           description: 'Associated media/attachment ID from uploaded invoice document, optional.',
+        },
+        confirm_create_new: {
+          type: 'boolean',
+          description:
+            'Set true ONLY after user confirms creating a brand-new product when NEEDS_PRODUCT_CONFIRMATION lists similar existing items.',
         },
         default_markup_pct: {
           type: 'number',
@@ -222,6 +235,10 @@ export const shopTools: ToolDefinition[] = [
                 type: 'string',
                 description: "Expiry date string (e.g. '2026-12', '12/26'), optional.",
               },
+              confirm_create_new: {
+                type: 'boolean',
+                description: 'Override duplicate guard for this specific line item only after user confirms.',
+              },
             },
             required: ['item', 'quantity'],
           },
@@ -234,16 +251,64 @@ export const shopTools: ToolDefinition[] = [
     handler: async (args: Record<string, any>, ctx: ToolContext) => {
       const { vendor_name, line_items, invoice_number, location, default_markup_pct } = args;
       const profileId = ctx.profileId;
+      const globalConfirm = Boolean(args.confirm_create_new);
 
-      // 1. Resolve or create vendor
-      let vendorId: string;
+      // 1. Pre-flight vendor read (create only after line-item duplicate check passes)
       const existingVendors = await query<{ id: string }>(
         'SELECT id FROM shop_vendors WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
         [profileId, vendor_name.trim(), `%${vendor_name.trim()}%`]
       );
-      if (existingVendors.length > 0) {
-        vendorId = existingVendors[0].id;
-      } else {
+      let vendorId: string | undefined = existingVendors.length > 0 ? existingVendors[0].id : undefined;
+
+      // 2. Atomic pre-flight catalog match (Layer 2 duplicate guard)
+      type PreResolvedGrn =
+        | { kind: 'matched'; item: MatchedItem }
+        | { kind: 'create_new' };
+      const preResolved: PreResolvedGrn[] = [];
+      const confirmationPrompts: string[] = [];
+
+      for (let idx = 0; idx < line_items.length; idx += 1) {
+        const line = line_items[idx];
+        const itemRef = String(line.item || line.item_name || '').trim();
+        if (!itemRef) {
+          throw new Error(`Line ${idx + 1}: item name/SKU is required.`);
+        }
+        const explicitSku = line.sku ? String(line.sku).trim() : undefined;
+        const barcode = line.barcode ? String(line.barcode).trim() : undefined;
+        const lineConfirm = Boolean(line.confirm_create_new) || globalConfirm;
+
+        const outcome = await matchCatalogItem({
+          profileId,
+          queryRef: itemRef,
+          explicitSku,
+          barcode,
+          vendorId,
+          allowSingleTokenSuperset: false,
+        });
+
+        if (outcome.kind === 'exact') {
+          preResolved.push({ kind: 'matched', item: outcome.item });
+        } else if (outcome.kind === 'ambiguous') {
+          if (lineConfirm) {
+            preResolved.push({ kind: 'create_new' });
+          } else {
+            confirmationPrompts.push(
+              `Line ${idx + 1} ('${itemRef}') matches similar existing catalog item(s): ${formatCandidateSummary(outcome.candidates, 'price')}`
+            );
+            preResolved.push({ kind: 'create_new' });
+          }
+        } else {
+          preResolved.push({ kind: 'create_new' });
+        }
+      }
+
+      if (confirmationPrompts.length > 0) {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Possible duplicate product(s) found before saving this purchase invoice:\n${confirmationPrompts.join('\n')}\nAsk the user whether each item should link to one of the existing SKU/names above (re-run using that exact SKU or item name) OR if it is genuinely a new product (re-run with confirm_create_new: true).`
+        );
+      }
+
+      if (!vendorId) {
         vendorId = generateId('vend');
         await execute(
           'INSERT INTO shop_vendors (id, profile_id, name, payment_terms, is_active) VALUES (?, ?, ?, ?, 1)',
@@ -251,12 +316,12 @@ export const shopTools: ToolDefinition[] = [
         );
       }
 
-      // 2. Resolve warehouse
+      // 3. Resolve warehouse
       const wh = await resolveOrCreateWarehouse(profileId, location);
       const warehouseId = wh.id;
       const locName = wh.name;
 
-      // 3. Sequential doc number
+      // 4. Sequential doc number
       const docNumber = await nextDocNumber(profileId, 'goods_receipt', 'GR');
       const docId = generateId('doc');
 
@@ -264,9 +329,10 @@ export const shopTools: ToolDefinition[] = [
       let totalQty = 0;
       const processedItems = [];
 
-      // 4. Process line items
-      for (const line of line_items) {
-        const itemRef = String(line.item || '').trim();
+      // 5. Process line items
+      for (let idx = 0; idx < line_items.length; idx += 1) {
+        const line = line_items[idx];
+        const rawItemRef = String(line.item || line.item_name || '').trim();
         const billedQty = Number(line.quantity || 0);
         const freeQty = Number(line.free_qty || 0);
         const totalLineQty = billedQty + freeQty;
@@ -278,21 +344,16 @@ export const shopTools: ToolDefinition[] = [
           sellingPrice = Math.round(costPrice * (1 + Number(default_markup_pct) / 100) * 100) / 100;
         }
 
-        // Find or create item
         let itemId: string;
         let itemSku: string;
-        let itemName = itemRef;
+        let itemName = rawItemRef;
 
-        const itemsFound = await query<{ id: string; name: string; sku: string }>(
-          'SELECT id, name, sku FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
-          [profileId, itemRef, itemRef, itemRef, `%${itemRef}%`]
-        );
+        const resolution = preResolved[idx];
+        if (resolution.kind === 'matched') {
+          itemId = resolution.item.id;
+          itemName = resolution.item.name;
+          itemSku = resolution.item.sku || generateSku();
 
-        if (itemsFound.length > 0) {
-          itemId = itemsFound[0].id;
-          itemName = itemsFound[0].name;
-          itemSku = itemsFound[0].sku || generateSku();
-          // Update cost and selling price
           const updates: string[] = [];
           const updateParams: any[] = [];
           if (costPrice > 0) {
@@ -316,16 +377,30 @@ export const shopTools: ToolDefinition[] = [
             );
           }
         } else {
-          itemSku = (line.sku || (itemRef.length <= 16 && !itemRef.includes(' ') ? itemRef : generateSku())).toUpperCase();
-          itemId = await insertUniqueShopItem({
+          const cleanNewName = sanitizeCatalogItemName(rawItemRef) || rawItemRef;
+          itemSku = (
+            line.sku ||
+            (cleanNewName.length <= 16 && !cleanNewName.includes(' ') ? cleanNewName : generateSku())
+          ).toUpperCase();
+          const created = await insertUniqueShopItem({
             profileId,
-            name: itemName,
+            name: cleanNewName,
             sku: itemSku,
             costPrice,
             price: sellingPrice || costPrice,
             mrp: mrp || 0,
           });
+          itemId = created.id;
+          itemName = created.name;
         }
+
+        await recordVendorItemAlias({
+          profileId,
+          vendorId,
+          itemId,
+          vendorLabel: rawItemRef,
+          purchasePrice: costPrice,
+        });
 
         // Ledger movement
         const prevBalance = await getLedgerBalance(profileId, itemId, warehouseId);
@@ -447,17 +522,29 @@ export const shopTools: ToolDefinition[] = [
     handler: async (args: Record<string, any>, ctx: ToolContext) => {
       const profileId = ctx.profileId;
       const ref = String(args.sku).trim();
+      const outcome = await matchCatalogItem({
+        profileId,
+        queryRef: ref,
+        allowSingleTokenSuperset: true,
+      });
 
-      const items = await query<{ id: string; name: string; sku: string; price: number; cost_price: number; default_mrp: number }>(
-        'SELECT id, name, sku, price, cost_price, default_mrp FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
-        [profileId, ref, ref, ref, `%${ref}%`]
-      );
-
-      if (items.length === 0) {
+      if (outcome.kind === 'not_found') {
         throw new Error(`Product not found with identifier: ${ref}`);
       }
+      if (outcome.kind === 'ambiguous') {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Multiple active products match '${ref}': ${formatCandidateSummary(outcome.candidates, 'price')}. Re-run with the exact SKU.`
+        );
+      }
 
-      const item = items[0];
+      const item = {
+        id: outcome.item.id,
+        name: outcome.item.name,
+        sku: outcome.item.sku,
+        price: outcome.item.price,
+        cost_price: outcome.item.costPrice,
+        default_mrp: outcome.item.mrp,
+      };
       const updates: string[] = [];
       const params: any[] = [];
 
@@ -534,28 +621,35 @@ export const shopTools: ToolDefinition[] = [
       const ref = String(args.sku).trim();
       const delta = Number(args.quantity_delta);
 
-      const items = await query<{ id: string; name: string; sku: string; cost_price: number }>(
-        'SELECT id, name, sku, cost_price FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
-        [profileId, ref, ref, ref, `%${ref}%`]
-      );
+      const outcome = await matchCatalogItem({
+        profileId,
+        queryRef: ref,
+        allowSingleTokenSuperset: true,
+      });
 
       let itemId: string;
-      let itemName = ref;
+      let itemName = sanitizeCatalogItemName(ref) || ref;
       let itemSku: string;
 
-      if (items.length > 0) {
-        itemId = items[0].id;
-        itemName = items[0].name;
-        itemSku = items[0].sku;
+      if (outcome.kind === 'exact') {
+        itemId = outcome.item.id;
+        itemName = outcome.item.name;
+        itemSku = outcome.item.sku;
+      } else if (outcome.kind === 'ambiguous') {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Multiple active products match '${ref}': ${formatCandidateSummary(outcome.candidates, 'price')}. Re-run with the exact SKU.`
+        );
       } else {
         itemSku = generateSku();
-        itemId = await insertUniqueShopItem({
+        const created = await insertUniqueShopItem({
           profileId,
-          name: ref,
+          name: itemName,
           sku: itemSku,
           costPrice: Number(args.unit_cost || 0),
           price: Number(args.unit_cost || 0),
         });
+        itemId = created.id;
+        itemName = created.name;
       }
 
       // Warehouse
@@ -604,35 +698,95 @@ export const shopTools: ToolDefinition[] = [
     },
     handler: async (args: Record<string, any>, ctx: ToolContext) => {
       const profileId = ctx.profileId;
-      const skuFilter = args.sku ? `%${String(args.sku).trim()}%` : null;
+      const rawFilter = args.sku ? String(args.sku).trim() : '';
 
       let sql = `
         SELECT i.id, i.name, i.sku, i.price, i.cost_price,
+               COALESCE(i.default_mrp, 0) as mrp,
+               COALESCE(i.barcode, '') as barcode,
+               COALESCE(i.pack_size, '') as pack_size,
                COALESCE(SUM(l.qty_in - l.qty_out), 0) as stock_on_hand
         FROM shop_items i
         LEFT JOIN shop_stock_ledger l ON i.id = l.item_id AND l.profile_id = i.profile_id
-        WHERE i.profile_id = ?
+        WHERE i.profile_id = ? AND COALESCE(i.archived, 0) = 0
       `;
       const params: any[] = [profileId];
 
-      if (skuFilter) {
-        sql += ' AND (i.sku LIKE ? OR i.name LIKE ? OR i.id = ?)';
-        params.push(skuFilter, skuFilter, args.sku.trim());
+      if (rawFilter) {
+        const words = rawFilter.split(/\s+/).filter(Boolean);
+        if (words.length > 0) {
+          const wordClauses = words.map(
+            () => "(i.name LIKE ? OR COALESCE(i.sku, '') LIKE ? OR COALESCE(i.barcode, '') LIKE ?)"
+          );
+          sql += ` AND (i.id = ? OR (${wordClauses.join(' AND ')}))`;
+          params.push(rawFilter);
+          for (const w of words) {
+            const pat = `%${w}%`;
+            params.push(pat, pat, pat);
+          }
+        }
       }
 
       sql += ' GROUP BY i.id ORDER BY i.name ASC LIMIT 100';
 
       const items = await query(sql, params);
+      const ids = items.map((r: any) => r.id).filter(Boolean);
+      const reservedMap = new Map<string, number>();
+      const incomingMap = new Map<string, number>();
+
+      if (ids.length > 0) {
+        const ph = ids.map(() => '?').join(', ');
+        try {
+          const resRows = await query(
+            `SELECT l.item_id, COALESCE(SUM(MAX(0, l.qty - COALESCE(l.qty_billed, 0))), 0) as qty
+             FROM shop_document_lines l
+             JOIN shop_documents d ON d.id = l.document_id AND d.profile_id = l.profile_id
+             WHERE d.profile_id = ? AND d.doc_type IN ('sales_order', 'order')
+               AND d.status IN ('confirmed', 'partial', 'pending_approval', 'open')
+               AND l.item_id IN (${ph}) GROUP BY l.item_id`,
+            [profileId, ...ids]
+          );
+          for (const r of resRows) reservedMap.set(r.item_id, Number(r.qty || 0));
+        } catch {
+          // Graceful fallback if profile schema not yet upgraded
+        }
+        try {
+          const incRows = await query(
+            `SELECT l.item_id, COALESCE(SUM(MAX(0, l.qty - COALESCE(l.qty_fulfilled, 0))), 0) as qty
+             FROM shop_document_lines l
+             JOIN shop_documents d ON d.id = l.document_id AND d.profile_id = l.profile_id
+             WHERE d.profile_id = ? AND d.doc_type = 'purchase_order'
+               AND d.status IN ('open', 'partial')
+               AND l.item_id IN (${ph}) GROUP BY l.item_id`,
+            [profileId, ...ids]
+          );
+          for (const r of incRows) incomingMap.set(r.item_id, Number(r.qty || 0));
+        } catch {
+          // Graceful fallback if profile schema not yet upgraded
+        }
+      }
+
       return {
         total: items.length,
-        items: items.map((r: any) => ({
-          id: r.id,
-          name: r.name,
-          sku: r.sku,
-          selling_price: r.price,
-          cost_price: r.cost_price,
-          stock_on_hand: Number(r.stock_on_hand || 0),
-        })),
+        items: items.map((r: any) => {
+          const onHand = Number(r.stock_on_hand || 0);
+          const reserved = reservedMap.get(r.id) ?? 0;
+          const incoming = incomingMap.get(r.id) ?? 0;
+          return {
+            id: r.id,
+            name: r.name,
+            sku: r.sku,
+            selling_price: r.price,
+            cost_price: r.cost_price,
+            mrp: Number(r.mrp || 0),
+            barcode: r.barcode || '',
+            pack_size: r.pack_size || '',
+            stock_on_hand: onHand,
+            reserved,
+            incoming,
+            available: onHand - reserved,
+          };
+        }),
       };
     },
   },
@@ -692,20 +846,25 @@ export const shopTools: ToolDefinition[] = [
         const lineTotal = qty * unitPrice;
         grandTotal += lineTotal;
 
-        // shop_document_lines.item_id is NOT NULL — resolve existing item or create one cleanly
-        const matchedItems = await query<{ id: string }>(
-          'SELECT id FROM shop_items WHERE profile_id = ? AND (LOWER(name) = LOWER(?) OR sku = ? OR id = ?) LIMIT 1',
-          [profileId, desc, desc, desc]
-        );
-        const itemId = matchedItems.length > 0
-          ? matchedItems[0].id
-          : await insertUniqueShopItem({
-              profileId,
-              name: desc,
-              sku: generateSku(),
-              price: unitPrice,
-              costPrice: 0,
-            });
+        // shop_document_lines.item_id is NOT NULL — resolve active item or create cleanly with sanitized name
+        const match = await matchCatalogItem({
+          profileId,
+          queryRef: desc,
+          allowSingleTokenSuperset: true,
+        });
+        let itemId: string;
+        if (match.kind === 'exact') {
+          itemId = match.item.id;
+        } else {
+          const created = await insertUniqueShopItem({
+            profileId,
+            name: desc,
+            sku: generateSku(),
+            price: unitPrice,
+            costPrice: 0,
+          });
+          itemId = created.id;
+        }
 
         const lineId = generateId('line');
         await execute(
@@ -787,6 +946,11 @@ export const shopTools: ToolDefinition[] = [
         payment_method: { type: 'string', description: "Payment method: 'cash', 'upi', 'bank_transfer', 'credit'. Default: 'cash'." },
         bill_discount_pct: { type: 'number', description: 'Optional bill-level discount % applied to total.' },
         bill_discount_amt: { type: 'number', description: 'Optional flat bill discount amount.' },
+        confirm_create_new: {
+          type: 'boolean',
+          description:
+            'Set true ONLY after user confirms adding a new product when NEEDS_PRODUCT_CONFIRMATION lists similar catalog items.',
+        },
         notes: { type: 'string', description: 'Optional bill notes or remarks.' },
         line_items: {
           type: 'array',
@@ -802,6 +966,10 @@ export const shopTools: ToolDefinition[] = [
               tax: { type: 'number', description: 'GST / Tax % for this line.' },
               mrp: { type: 'number', description: 'MRP for this item, optional.' },
               sku: { type: 'string', description: 'Explicit SKU code if provided.' },
+              confirm_create_new: {
+                type: 'boolean',
+                description: 'Override duplicate guard for this specific line item only after user confirms.',
+              },
             },
             required: ['item', 'qty'],
           },
@@ -815,6 +983,65 @@ export const shopTools: ToolDefinition[] = [
       const rawCustomerName = args.customer_name?.trim() || '';
       const customerName = rawCustomerName || 'Counter Sale';
       const lineItems = args.line_items || [];
+      const globalConfirm = Boolean(args.confirm_create_new);
+
+      // Pre-flight line item matching BEFORE creating customer/doc/items
+      type PreResolvedBill =
+        | { kind: 'matched'; item: MatchedItem }
+        | { kind: 'create_new' };
+      const preResolved: PreResolvedBill[] = [];
+      const confirmMsgs: string[] = [];
+
+      for (let idx = 0; idx < lineItems.length; idx += 1) {
+        const line = lineItems[idx];
+        const itemRef = String(line.item || line.item_name || '').trim();
+        if (!itemRef) {
+          throw new Error(`Line ${idx + 1}: item name/SKU is required.`);
+        }
+        const rate = Number(line.price ?? line.unit_price ?? line.rate ?? 0);
+        const explicitSku = line.sku ? String(line.sku).trim() : undefined;
+        const lineConfirm = Boolean(line.confirm_create_new) || globalConfirm;
+
+        const outcome = await matchCatalogItem({
+          profileId,
+          queryRef: itemRef,
+          explicitSku,
+          allowSingleTokenSuperset: true,
+        });
+
+        if (outcome.kind === 'exact') {
+          preResolved.push({ kind: 'matched', item: outcome.item });
+        } else if (outcome.kind === 'ambiguous') {
+          if (lineConfirm) {
+            if (rate > 0) {
+              preResolved.push({ kind: 'create_new' });
+            } else {
+              throw new Error(
+                `NEEDS_PRODUCT_CREATION: Product '${itemRef}' was not found in your catalog. Ask the user: "'${itemRef}' is not in your catalog yet. Should I add it? If yes, just tell me the selling price and I'll create the product and complete the bill for you."`
+              );
+            }
+          } else {
+            confirmMsgs.push(
+              `Line ${idx + 1} ('${itemRef}') closely matches existing catalog product(s): ${formatCandidateSummary(outcome.candidates, 'price')}`
+            );
+            preResolved.push({ kind: 'create_new' });
+          }
+        } else {
+          if (rate > 0) {
+            preResolved.push({ kind: 'create_new' });
+          } else {
+            throw new Error(
+              `NEEDS_PRODUCT_CREATION: Product '${itemRef}' was not found in your catalog. Ask the user: "'${itemRef}' is not in your catalog yet. Should I add it? If yes, just tell me the selling price and I'll create the product and complete the bill for you."`
+            );
+          }
+        }
+      }
+
+      if (confirmMsgs.length > 0) {
+        throw new Error(
+          `NEEDS_PRODUCT_CONFIRMATION: Possible duplicate product(s) on this sale bill:\n${confirmMsgs.join('\n')}\nAsk the user which existing product to bill (re-run using its exact SKU or name) OR confirm adding a new product (re-run with confirm_create_new: true and its price).`
+        );
+      }
 
       // Resolve customer (leave customerId null for walk-in / Counter Sale)
       let customerId: string | null = args.customer_id ? String(args.customer_id).trim() || null : null;
@@ -845,39 +1072,38 @@ export const shopTools: ToolDefinition[] = [
       let subtotal = 0;
       const billedItems = [];
 
-      for (const line of lineItems) {
-        const itemRef = String(line.item || '').trim();
+      for (let idx = 0; idx < lineItems.length; idx += 1) {
+        const line = lineItems[idx];
+        const itemRef = String(line.item || line.item_name || '').trim();
         const qty = Number(line.qty || 1);
         let rate = Number(line.price ?? line.unit_price ?? line.rate ?? 0);
         const discountPct = Number(line.discount_pct || 0);
 
-        // Find or create item
         let itemId: string;
         let itemSku: string;
         let itemName = itemRef;
 
-        const itemsFound = await query<{ id: string; name: string; sku: string; price: number }>(
-          'SELECT id, name, sku, price FROM shop_items WHERE profile_id = ? AND (sku = ? OR id = ? OR LOWER(name) = LOWER(?) OR name LIKE ?) LIMIT 1',
-          [profileId, itemRef, itemRef, itemRef, `%${itemRef}%`]
-        );
-
-        if (itemsFound.length > 0) {
-          itemId = itemsFound[0].id;
-          itemName = itemsFound[0].name;
-          itemSku = itemsFound[0].sku;
+        const resolution = preResolved[idx];
+        if (resolution.kind === 'matched') {
+          itemId = resolution.item.id;
+          itemName = resolution.item.name;
+          itemSku = resolution.item.sku;
           if (rate <= 0) {
-            rate = itemsFound[0].price || 0;
+            rate = resolution.item.price || 0;
           }
         } else {
+          const cleanName = sanitizeCatalogItemName(itemRef) || itemRef;
           itemSku = String(line.sku || generateSku()).toUpperCase();
-          itemId = await insertUniqueShopItem({
+          const created = await insertUniqueShopItem({
             profileId,
-            name: itemName,
+            name: cleanName,
             sku: itemSku,
             price: rate,
             costPrice: 0,
             mrp: line.mrp ? Number(line.mrp) : 0,
           });
+          itemId = created.id;
+          itemName = created.name;
         }
 
         const discountedRate = rate * (1 - discountPct / 100);
@@ -969,6 +1195,293 @@ export const shopTools: ToolDefinition[] = [
         items_count: billedItems.length,
         items: billedItems,
       };
+    },
+  },
+  // ── PO Desk Agent Tools (Phase 6 — draft & read only; never approve or post) ──
+  {
+    name: 'po_list',
+    domain: 'shop',
+    description: 'List purchase orders for the active profile, optionally filtered by status.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', description: 'Optional status filter (draft, pending_approval, open, partial, received, closed, cancelled).' },
+        limit: { type: 'integer', description: 'Max rows (default 50).' },
+      },
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const status = args.status && String(args.status).trim() !== 'all' ? String(args.status).trim() : null;
+      const limit = Math.min(Math.max(Number(args.limit || 50), 1), 200);
+      const rows = await query(
+        `SELECT d.id, d.doc_number, d.vendor_id, v.name as vendor_name, d.status, d.grand_total, d.doc_date, d.requested_date
+         FROM shop_documents d
+         LEFT JOIN shop_vendors v ON v.id = d.vendor_id AND v.profile_id = d.profile_id
+         WHERE d.profile_id = ? AND d.doc_type = 'purchase_order' AND (? IS NULL OR d.status = ?)
+         ORDER BY d.created_at DESC LIMIT ?`,
+        [ctx.profileId, status, status, limit]
+      );
+      return { count: rows.length, purchase_orders: rows };
+    },
+  },
+  {
+    name: 'po_get',
+    domain: 'shop',
+    description: 'Get a purchase order header and line items by ID or PO number.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        po_id: { type: 'string', description: 'PO ID or doc_number (e.g. PO-0001).' },
+      },
+      required: ['po_id'],
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const poRef = String(args.po_id || args.doc_number || '').trim();
+      if (!poRef) throw new Error('Missing required field: po_id');
+      const headers = await query(
+        `SELECT d.id, d.doc_number, d.vendor_id, v.name as vendor_name, d.status, d.grand_total, d.notes, d.doc_date
+         FROM shop_documents d
+         LEFT JOIN shop_vendors v ON v.id = d.vendor_id AND v.profile_id = d.profile_id
+         WHERE d.profile_id = ? AND d.doc_type = 'purchase_order' AND (d.id = ? OR d.doc_number = ?) LIMIT 1`,
+        [ctx.profileId, poRef, poRef]
+      );
+      if (headers.length === 0) throw new Error(`Purchase order '${poRef}' not found`);
+      const header = headers[0];
+      const lines = await query(
+        `SELECT l.id, l.item_id, i.name as item_name, l.qty, COALESCE(l.qty_fulfilled, 0) as qty_fulfilled,
+                COALESCE(l.qty_billed, 0) as qty_billed, l.unit_price, l.line_total
+         FROM shop_document_lines l
+         LEFT JOIN shop_items i ON i.id = l.item_id AND i.profile_id = l.profile_id
+         WHERE l.profile_id = ? AND l.document_id = ? ORDER BY l.sort_order ASC`,
+        [ctx.profileId, header.id]
+      );
+      return { header, lines };
+    },
+  },
+  {
+    name: 'po_create_draft',
+    domain: 'shop',
+    description: 'Create a draft purchase order (never approves, sends, or posts).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        vendor_id: { type: 'string', description: 'Vendor ID in shop_vendors.' },
+        notes: { type: 'string', description: 'Optional notes.' },
+        lines: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              item_id: { type: 'string' },
+              qty: { type: 'number' },
+              unit_price: { type: 'number' },
+              tax_rate_pct: { type: 'number' },
+            },
+            required: ['item_id', 'qty', 'unit_price'],
+          },
+        },
+      },
+      required: ['vendor_id', 'lines'],
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const vendorId = String(args.vendor_id || '').trim();
+      const lines = Array.isArray(args.lines) ? args.lines : [];
+      if (!vendorId || lines.length === 0) throw new Error('vendor_id and non-empty lines are required');
+      const maxRows = await query(
+        `SELECT COALESCE(MAX(CAST(SUBSTR(doc_number, 4) AS INTEGER)), 0) as m
+         FROM shop_documents WHERE profile_id = ? AND doc_type = 'purchase_order' AND doc_number LIKE 'PO-%'`,
+        [ctx.profileId]
+      );
+      const nextNo = Number(maxRows[0]?.m || 0) + 1;
+      const docNumber = `PO-${String(nextNo).padStart(4, '0')}`;
+      const docId = generateId('po');
+      const now = Math.floor(Date.now() / 1000);
+      let grandTotal = 0;
+      for (const l of lines) {
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const tx = Number(l.tax_rate_pct || 0);
+        grandTotal += q * p * (1 + tx / 100);
+      }
+      await execute(
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, doc_date, vendor_id, channel, status, subtotal, taxable_amt, grand_total, amount_paid, amount_due, notes, created_at, updated_at)
+         VALUES (?, ?, 'purchase_order', ?, ?, ?, 'dashboard', 'draft', ?, ?, ?, 0, ?, ?, ?, ?)`,
+        [docId, ctx.profileId, docNumber, now, vendorId, grandTotal, grandTotal, grandTotal, grandTotal, args.notes || null, now, now]
+      );
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const txPct = Number(l.tax_rate_pct || 0);
+        const txb = q * p;
+        const txAmt = txb * txPct / 100;
+        await execute(
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, qty, unit_price, unit_cost, taxable_amt, tax_rate_pct, tax_amount, line_total, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [generateId('docl'), ctx.profileId, docId, String(l.item_id), q, p, p, txb, txPct, txAmt, txb + txAmt, i]
+        );
+      }
+      return { id: docId, doc_number: docNumber, status: 'draft', grand_total: grandTotal };
+    },
+  },
+  {
+    name: 'sales_order_create_draft',
+    domain: 'shop',
+    description: 'Create a draft sales order (never confirms or invoices).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        customer_id: { type: 'string', description: 'Customer ID in shop_customers.' },
+        customer_po_number: { type: 'string', description: "Customer's PO reference number." },
+        notes: { type: 'string', description: 'Optional notes.' },
+        lines: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              item_id: { type: 'string' },
+              qty: { type: 'number' },
+              unit_price: { type: 'number' },
+              tax_rate_pct: { type: 'number' },
+            },
+            required: ['item_id', 'qty', 'unit_price'],
+          },
+        },
+      },
+      required: ['customer_id', 'lines'],
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const customerId = String(args.customer_id || '').trim();
+      const lines = Array.isArray(args.lines) ? args.lines : [];
+      if (!customerId || lines.length === 0) throw new Error('customer_id and non-empty lines are required');
+      const maxRows = await query(
+        `SELECT COALESCE(MAX(CAST(SUBSTR(doc_number, 4) AS INTEGER)), 0) as m
+         FROM shop_documents WHERE profile_id = ? AND doc_type = 'sales_order' AND doc_number LIKE 'SO-%'`,
+        [ctx.profileId]
+      );
+      const nextNo = Number(maxRows[0]?.m || 0) + 1;
+      const docNumber = `SO-${String(nextNo).padStart(4, '0')}`;
+      const docId = generateId('so');
+      const now = Math.floor(Date.now() / 1000);
+      let grandTotal = 0;
+      for (const l of lines) {
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const tx = Number(l.tax_rate_pct || 0);
+        grandTotal += q * p * (1 + tx / 100);
+      }
+      await execute(
+        `INSERT INTO shop_documents (id, profile_id, doc_type, doc_number, doc_date, customer_id, channel, service_mode, status, subtotal, taxable_amt, grand_total, amount_paid, amount_due, notes, created_at, updated_at)
+         VALUES (?, ?, 'sales_order', ?, ?, ?, 'wholesale', 'delivery', 'draft', ?, ?, ?, 0, ?, ?, ?, ?)`,
+        [docId, ctx.profileId, docNumber, now, customerId, grandTotal, grandTotal, grandTotal, grandTotal, args.notes || null, now, now]
+      );
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        const q = Number(l.qty || 1);
+        const p = Number(l.unit_price || 0);
+        const txPct = Number(l.tax_rate_pct || 0);
+        const txb = q * p;
+        const txAmt = txb * txPct / 100;
+        await execute(
+          `INSERT INTO shop_document_lines (id, profile_id, document_id, item_id, qty, unit_price, taxable_amt, tax_rate_pct, tax_amount, line_total, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [generateId('docl'), ctx.profileId, docId, String(l.item_id), q, p, txb, txPct, txAmt, txb + txAmt, i]
+        );
+      }
+      return { id: docId, doc_number: docNumber, status: 'draft', grand_total: grandTotal };
+    },
+  },
+  {
+    name: 'intake_list',
+    domain: 'shop',
+    description: 'List PO Desk document intake queue items.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', description: 'Optional status filter (extracting, extracted, review, approved, rejected, failed).' },
+        limit: { type: 'integer', description: 'Max rows (default 50).' },
+      },
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const status = args.status && String(args.status).trim() !== 'all' ? String(args.status).trim() : null;
+      const limit = Math.min(Math.max(Number(args.limit || 50), 1), 200);
+      const rows = await query(
+        `SELECT id, kind, source, status, policy_decision, party_id, document_id, error, created_at
+         FROM shop_intake WHERE profile_id = ? AND (? IS NULL OR status = ?)
+         ORDER BY created_at DESC LIMIT ?`,
+        [ctx.profileId, status, status, limit]
+      );
+      return { count: rows.length, items: rows };
+    },
+  },
+  {
+    name: 'intake_get',
+    domain: 'shop',
+    description: 'Get a single PO Desk document intake row with extracted/prepared JSON and warnings.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        intake_id: { type: 'string' },
+      },
+      required: ['intake_id'],
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const id = String(args.intake_id || '').trim();
+      if (!id) throw new Error('Missing required field: intake_id');
+      const rows = await query(
+        `SELECT id, kind, source, status, extracted_json, prepared_json, warnings_json, party_id, document_id, policy_decision, error
+         FROM shop_intake WHERE profile_id = ? AND id = ? LIMIT 1`,
+        [ctx.profileId, id]
+      );
+      if (rows.length === 0) throw new Error(`Intake '${id}' not found`);
+      return rows[0];
+    },
+  },
+  {
+    name: 'doc_match_check',
+    domain: 'shop',
+    description: 'Run a read-only 2-way/3-way match check on a vendor bill against its PO and receipts.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        bill_id: { type: 'string', description: 'Vendor bill document ID.' },
+      },
+      required: ['bill_id'],
+    },
+    handler: async (args: Record<string, any>, ctx: ToolContext) => {
+      const billId = String(args.bill_id || '').trim();
+      if (!billId) throw new Error('Missing required field: bill_id');
+      const bills = await query(
+        `SELECT id, doc_number, parent_id, grand_total, status FROM shop_documents
+         WHERE profile_id = ? AND id = ? AND doc_type = 'vendor_bill' LIMIT 1`,
+        [ctx.profileId, billId]
+      );
+      if (bills.length === 0) throw new Error(`Vendor bill '${billId}' not found`);
+      const bill = bills[0];
+      const billLines = await query(
+        `SELECT id, item_id, source_line_id, qty, unit_price FROM shop_document_lines
+         WHERE profile_id = ? AND document_id = ?`,
+        [ctx.profileId, billId]
+      );
+      if (!bill.parent_id) {
+        return { bill_id: billId, bill_number: bill.doc_number, po_id: null, overall_status: 'pass', lines: billLines };
+      }
+      const poLines = await query(
+        `SELECT id, item_id, qty, COALESCE(qty_fulfilled, 0) as qty_fulfilled, COALESCE(qty_billed, 0) as qty_billed, unit_price
+         FROM shop_document_lines WHERE profile_id = ? AND document_id = ?`,
+        [ctx.profileId, bill.parent_id]
+      );
+      const poById = new Map<string, any>(poLines.map((l: any) => [l.id, l]));
+      const poByItem = new Map<string, any>(poLines.map((l: any) => [l.item_id, l]));
+      let overall = 'pass';
+      const checked = billLines.map((bl: any) => {
+        const pl = (bl.source_line_id && poById.get(bl.source_line_id)) || poByItem.get(bl.item_id);
+        if (!pl) { overall = 'exception'; return { bill_line_id: bl.id, item_id: bl.item_id, status: 'exception', reason: 'Not on PO' }; }
+        const qtyOk = Number(pl.qty_billed) + Number(bl.qty) <= Number(pl.qty_fulfilled) + 0.005;
+        const priceOk = Math.abs(Number(bl.unit_price) - Number(pl.unit_price)) <= 0.005;
+        if (!qtyOk || !priceOk) overall = 'exception';
+        return { bill_line_id: bl.id, item_id: bl.item_id, ordered_qty: pl.qty, received_qty: pl.qty_fulfilled, bill_qty: bl.qty, po_unit_price: pl.unit_price, bill_unit_price: bl.unit_price, qty_ok: qtyOk, price_ok: priceOk, status: qtyOk && priceOk ? 'pass' : 'exception' };
+      });
+      return { bill_id: billId, bill_number: bill.doc_number, po_id: bill.parent_id, overall_status: overall, lines: checked };
     },
   },
 ];

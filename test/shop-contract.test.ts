@@ -182,3 +182,126 @@ test('TS shop tools contract test against real Rust SHOP_SCHEMA & SHOP_OPS_SCHEM
     client.close();
   }
 });
+
+test('TS shop duplicate-product guard blocks OCR near-duplicates without merging different strengths', async () => {
+  const client = createClient({ url: ':memory:' });
+  await client.execute('PRAGMA foreign_keys = ON');
+
+  const coreStmts = extractRustSchemaStatements('src-tauri/src/db/provision.rs', 'SCHEMA_SQL');
+  const shopStmts = extractRustSchemaStatements('src-tauri/src/db/schema/shop.rs', 'SHOP_SCHEMA');
+  const shopOpsStmts = extractRustSchemaStatements('src-tauri/src/db/schema/shop-ops.rs', 'SHOP_OPS_SCHEMA');
+
+  for (const sql of [...coreStmts, ...shopStmts, ...shopOpsStmts]) {
+    await client.execute(sql);
+  }
+
+  const profileId = 'prof_shop_ts_dup';
+  await client.execute({
+    sql: `INSERT INTO profiles (id, user_id, slug, title) VALUES (?, 'u_test', ?, 'Dup Test')`,
+    args: [profileId, profileId],
+  });
+  await client.execute({
+    sql: `INSERT INTO shop_items (id, profile_id, name, sku, slug, price, cost_price, is_active, archived)
+          VALUES
+            ('it_dd25', ?, 'D.D 25MG VIAL', 'DD25SKU001', 'dd-25mg-vial', 252.66, 198.34, 1, 0),
+            ('it_dd50', ?, 'D.D 50MG VIAL', 'DD50SKU001', 'dd-50mg-vial', 508.13, 449.59, 1, 0),
+            ('it_arch', ?, 'D.D 25MG VIAL OLD', 'DD25ARCH', 'dd-25mg-vial-old', 100, 80, 0, 1)`,
+    args: [profileId, profileId, profileId],
+  });
+
+  __setDbClientForTest(client, profileId);
+
+  try {
+    // 1. Normalized/loose match ("D.D. 25 mg VIAL 1X1ML" & "D.D 50MG VIAL (ignore read notes)") reuses active items
+    const r1: any = await dispatchTool('inventory_receive_purchase_invoice', {
+      vendor_name: 'Med Supply Co',
+      invoice_number: 'INV-101',
+      line_items: [
+        { item: 'D.D. 25 mg VIAL 1X1ML', quantity: 5, cost_price: 200 },
+        { item: 'D.D 50MG VIAL (ignore read notes)', quantity: 2, cost_price: 450 },
+      ],
+    });
+    assert.equal(r1.success, true);
+    assert.equal(r1.items[0].sku, 'DD25SKU001');
+    assert.equal(r1.items[1].sku, 'DD50SKU001');
+
+    // 2. OCR near-match ("I.D. 25MG VIAL 1X1ML") must trigger NEEDS_PRODUCT_CONFIRMATION and NOT suggest 50mg
+    await assert.rejects(
+      () =>
+        dispatchTool('inventory_receive_purchase_invoice', {
+          vendor_name: 'Med Supply Co',
+          invoice_number: 'INV-102',
+          line_items: [{ item: 'I.D. 25MG VIAL 1X1ML', quantity: 4, cost_price: 205 }],
+        }),
+      (err: Error) => {
+        assert.ok(err.message.startsWith('NEEDS_PRODUCT_CONFIRMATION:'), `got: ${err.message}`);
+        assert.ok(err.message.includes('DD25SKU001'));
+        assert.ok(!err.message.includes('DD50SKU001'), '25mg must never suggest 50mg candidate');
+        return true;
+      }
+    );
+
+    const cntAfterReject = await client.execute({
+      sql: 'SELECT COUNT(*) as cnt FROM shop_items WHERE profile_id = ?',
+      args: [profileId],
+    });
+    assert.equal(Number(cntAfterReject.rows[0].cnt), 3);
+
+    // 3. Multi-word inventory_get_levels excludes archived items
+    const levels: any = await dispatchTool('inventory_get_levels', { sku: '25MG VIAL' });
+    assert.equal(levels.total, 1);
+    assert.equal(levels.items[0].sku, 'DD25SKU001');
+
+    // 4. Learned vendor alias links future OCR label automatically
+    await client.execute({
+      sql: `INSERT INTO shop_vendors (id, profile_id, name, is_active) VALUES ('vend_alias', ?, 'Med Supply Co', 1)
+            ON CONFLICT(id) DO NOTHING`,
+      args: [profileId],
+    });
+    const vendRows = await client.execute({
+      sql: `SELECT id FROM shop_vendors WHERE profile_id = ? AND name = 'Med Supply Co' LIMIT 1`,
+      args: [profileId],
+    });
+    const vid = String(vendRows.rows[0].id);
+    await client.execute({
+      sql: `INSERT INTO shop_vendor_items (id, profile_id, vendor_id, item_id, vendor_sku, purchase_price, is_preferred)
+            VALUES ('vi_test1', ?, ?, 'it_dd25', 'I.D. 25MG VIAL 1X1ML', 205, 0)
+            ON CONFLICT(vendor_id, item_id) DO UPDATE SET vendor_sku = excluded.vendor_sku`,
+      args: [profileId, vid],
+    });
+
+    const rAlias: any = await dispatchTool('inventory_receive_purchase_invoice', {
+      vendor_name: 'Med Supply Co',
+      invoice_number: 'INV-103',
+      line_items: [{ item: 'I.D. 25MG VIAL 1X1ML', quantity: 3, cost_price: 205 }],
+    });
+    assert.equal(rAlias.success, true);
+    assert.equal(rAlias.items[0].sku, 'DD25SKU001');
+
+    // 5. Sale bill close match also triggers NEEDS_PRODUCT_CONFIRMATION unless confirm_create_new is true
+    await assert.rejects(
+      () =>
+        dispatchTool('shop_create_new_bill', {
+          line_items: [{ item: 'I.D 25MG VIAL', qty: 1, price: 255 }],
+        }),
+      (err: Error) => {
+        assert.ok(err.message.startsWith('NEEDS_PRODUCT_CONFIRMATION:'), `got: ${err.message}`);
+        assert.ok(err.message.includes('DD25SKU001'));
+        return true;
+      }
+    );
+
+    // 6. confirm_create_new creates clean sanitized product
+    const rConfirm: any = await dispatchTool('inventory_receive_purchase_invoice', {
+      vendor_name: 'Med Supply Co',
+      invoice_number: 'INV-104',
+      confirm_create_new: true,
+      line_items: [{ item: 'IDD 75MG VIAL (ignore read notes)', quantity: 2, cost_price: 300 }],
+    });
+    assert.equal(rConfirm.success, true);
+    assert.equal(rConfirm.items[0].name, 'IDD 75MG VIAL');
+  } finally {
+    __setDbClientForTest(null);
+    client.close();
+  }
+});

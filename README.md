@@ -14,11 +14,12 @@ The official **Model Context Protocol (MCP)** server and autonomous agent toolbe
 If the BusinessKit desktop app is installed on your machine, **you do not need a `.env` file**. Run the universal setup:
 
 ```bash
-npx @businesskit/agent setup
-# or: npm run setup
+npx @businesskit/agent setup <profile_id>
+# or: npm run setup -- <profile_id>
+# (if exactly 1 profile exists on the machine, <profile_id> can be omitted)
 ```
 
-The setup wizard automatically locates the installed app binary, connects to your active organization profile, and pairs with your agent environment with zero manual configuration.
+The setup wizard locates the installed app binary and writes MCP configs locked to **one** client via `--mcp --profile <profile_id>` (one clone = one client; `--all` is disabled).
 
 ---
 
@@ -88,7 +89,7 @@ Run anywhere Node.js is available (remote server, VPS, Glama, Docker, or machine
 
 #### Claude Code
 ```bash
-claude mcp add businesskit npx -y @businesskit/agent --profile your-profile-id
+claude mcp add businesskit -- npx -y @businesskit/agent --profile your-profile-id
 ```
 
 #### Antigravity / Gemini CLI (`.gemini/mcp_config.json`)
@@ -115,12 +116,13 @@ claude mcp add businesskit npx -y @businesskit/agent --profile your-profile-id
 Capabilities and workflows are organized in modular reference files:
 
 - **Official Documentation**: [businesskit.io/docs](https://businesskit.io/docs/) — Full BusinessKit docs, guides, setup walkthroughs, and API references.
-- **Agent Operating Rules & Directives**: [`AGENTS.md`](./AGENTS.md) — Multi-profile operations, ledger invariants, and draft-first safeguards.
+- **Agent Operating Rules & Directives**: [`AGENTS.md`](./AGENTS.md) — One-clone-per-client isolation, human-only approvals, ledger invariants, and draft-first safeguards.
 - **Workflow Skills**: [`skills/`](./skills/)
   - [`skills/billing/SKILL.md`](./skills/billing/SKILL.md) — POS bills, B2B invoices, and payment tracking.
   - [`skills/inventory/SKILL.md`](./skills/inventory/SKILL.md) — Stock levels, purchase invoices, and price lists.
   - [`skills/cms/SKILL.md`](./skills/cms/SKILL.md) — Multi-hub CMS publishing (Blog, Newsletter, Guides, Notes).
   - [`skills/pages/SKILL.md`](./skills/pages/SKILL.md) — Visual site builder, section schemas, and custom components.
+  - [`skills/forms/SKILL.md`](./skills/forms/SKILL.md) — Form builder, submissions, analytics, and CRM lead sync.
   - [`skills/artifacts/SKILL.md`](./skills/artifacts/SKILL.md) — Self-contained HTML reports, 1920x1080 slide decks, social carousels, and HyperFrames videos.
   - [`skills/crm/SKILL.md`](./skills/crm/SKILL.md) — Contact cards, lead tracking, and tags.
   - [`skills/inbox/SKILL.md`](./skills/inbox/SKILL.md) — Thread triage, 2FA OTP code extraction, and reply drafting.
